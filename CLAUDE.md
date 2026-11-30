@@ -414,12 +414,13 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   - `integration_disabled`: its type is off in the environment (Slack without `SLACK_CLIENT_ID`/`SECRET`), or the
     organization disconnected it (e.g., last Slack workspace was removed)
   - `unavailable`: no transport registered
-  
+
   It is computed, never stored. When an organization removes its last Slack workspace (`removeSlackWorkspace()`),
   `disableForIntegration()` disables all enabled Slack channels with `disabledReason: 'integration'`; when Slack
   is installed again, `restoreForIntegration()` enables only those back (ones manually disabled or failed stay
   as they are). `deliver()` only sends to `connected` channels, the views (`toView()`, alert channel options)
   carry it, and the settings list badges `integration_disabled`.
+
 - Paused alerts and delivery status: `alertDelivery()` (`#lib/alerts/delivery.ts`, shared with the
   client) says whether an alert is `live`: it has email recipients or at least one connected
   channel. It computes `disconnectedTypes` (types of the alert's disconnected channels without repeats,
@@ -659,6 +660,11 @@ monitors, monitors/new, monitors/[id], monitors/[id]/edit}`, thin routes over
   roles are not migrated). `read` sees the tab and the feed data of the detail (404 for others);
   `update` edits the watchlist and runs "Sincronizar ahora". "Te afecta", the occurrences and the
   suggestions additionally need `organization:projects:read`.
+- Public API (`/api/cves/{watchlist,feed,[cve]}`, logic in `$lib/server/cve-feed/api.ts`, ADR 0005):
+  reads only `cveFeedQueryService` (GitDB, never a source). No `organization:cves:feed:read` or an
+  unknown organization is a 404; `affectsMe` (filter and field) needs `organization:projects:read`
+  too (the filter is a 403 without it, the field is omitted). With the feed off the feed and the
+  detail answer empty with `feedEnabled: false`; the watchlist is still read from GitDB.
 - Events `cve_feed.advisory.published|escalated|fix_available|affects_project` (alertable,
   `readPermission` `organization:cves:feed:read`): one per organization x CVE x change (x project
   for `affects_project`), the dedup state is written before publishing.
