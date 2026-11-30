@@ -18,6 +18,8 @@
     UserPlus,
   } from '@lucide/svelte';
   import type { Component } from 'svelte';
+  import AskAgentCard from '#lib/components/mcp/AskAgentCard.svelte';
+  import { buildProjectPrompts } from '#lib/mcp/prompts';
   import UptimeBars from '#lib/components/monitoring/UptimeBars.svelte';
   import CodeReportToolBadge from '#lib/components/code-report/CodeReportToolBadge.svelte';
   import { formatUptime, statusStyle, uptimeTone } from '#lib/monitoring/format';
@@ -43,6 +45,7 @@
       totals: Severity;
       services: { total: number; scanned: number; stale: number };
       exposedSecrets: number;
+      featuredServiceSlug: string | null;
       score: number | null;
       levels: Record<LevelKey, number>;
       criticalDelta: number | null;
@@ -112,6 +115,8 @@
         organization?: { slug?: string | null; name?: string | null } | null;
       };
       dashboard: Dashboard;
+      mcpUrl?: string | null;
+      mcpConnected?: boolean;
     };
   } = $props();
 
@@ -122,6 +127,24 @@
   const showCodeReport = $derived(d.modules.codereport && d.access.codereport && !!d.codeReport);
   const showVault = $derived(d.modules.vault && d.access.vault && !!d.vault);
   const showMonitoring = $derived(d.modules.monitoring && d.access.monitoring && !!d.monitoring);
+
+  // prompts del agente: slugs reales, solo módulos activos con permiso de lectura
+  const agentPrompts = $derived(
+    data.mcpUrl && project.organization?.slug
+      ? buildProjectPrompts(
+          {
+            organizationSlug: project.organization.slug,
+            projectSlug: project.slug,
+            codeReport: showCodeReport,
+            monitoring: showMonitoring,
+            serviceSlug: d.codeReport?.featuredServiceSlug ?? null,
+            hasMonitors: (d.monitoring?.total ?? 0) > 0,
+            canCreateMonitor: d.can.createMonitor,
+          },
+          $_,
+        )
+      : [],
+  );
 
   const vaultMissing = $derived(
     d.vault?.environments.reduce((sum, environment) => sum + environment.missing, 0) ?? 0,
@@ -357,6 +380,10 @@
       <Settings class="h-4 w-4" />Ajustes del proyecto
     </a>
   </header>
+
+  {#if data.mcpUrl}
+    <AskAgentCard prompts={agentPrompts} connected={Boolean(data.mcpConnected)} />
+  {/if}
 
   <!-- Salud: seguridad (Code Report) y disponibilidad (Monitoring) -->
   {#if showCodeReport || showMonitoring}

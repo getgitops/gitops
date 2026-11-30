@@ -3099,6 +3099,23 @@
       "copyFailed": "Could not copy to the clipboard",
       "advanced": "Advanced option: manual MCP key",
       "close": "Close"
+    },
+    "prompts": {
+      "projectVulnerabilities": "Summarize the open vulnerabilities of `{project}` ordered by severity.",
+      "projectMonitors": "How are the monitors of `{project}` doing? Has anything gone down this week?",
+      "createMonitor": "Create a monitor for {url} in `{project}`.",
+      "serviceFix": "Which vulnerable dependencies does `{service}` have and which version should I upgrade them to?",
+      "serviceCves": "Which recent CVEs affect the technologies of `{service}`?"
+    },
+    "card": {
+      "titleConnect": "Ask your agent",
+      "titleTry": "Try asking…",
+      "descriptionConnect": "Connect Claude to GitOps and ask it these questions about your project.",
+      "descriptionTry": "Your agent is already connected. Copy a question and paste it into Claude.",
+      "connect": "Connect Claude",
+      "copy": "Copy question",
+      "copied": "Question copied",
+      "dismiss": "Close agent suggestions"
     }
   }
 }

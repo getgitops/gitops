@@ -1,7 +1,9 @@
 // Sección "Agentes IA conectados" del perfil, modal de conexión y badge del menú de cuenta (#142).
 // El proyecto admin tiene una clave MCP manual sembrada (e2e-mcp-project-admin) que no se revoca aquí:
 // otros specs la usan. Las pruebas de revocar crean su propia clave.
-import { test, expect } from '../fixtures/auth';
+import { test, expect, getSeed } from '../fixtures/auth';
+
+const seed = getSeed();
 
 const MCP_URL = 'https://mcp.e2e.test/mcp';
 
@@ -79,4 +81,21 @@ test('revocar una conexión pide confirmación y la quita de la lista', async ({
   await confirm.getByRole('button', { name: 'Revocar conexión' }).click();
   await expect(confirm).toBeHidden();
   await expect(agents.getByText(name)).toHaveCount(0);
+});
+
+test('la card del dashboard usa slugs reales, no ofrece conectar si ya hay conexión y se puede cerrar', async ({
+  page,
+}) => {
+  await page.goto(`/org/${seed.primaryOrgSlug}/projects/${seed.primaryProjectSlug}/overview`);
+  const card = page.getByTestId('ask-agent-card');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Prueba a preguntar…' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Conectar Claude' })).toHaveCount(0);
+  await expect(card).toContainText(`${seed.primaryOrgSlug}/${seed.primaryProjectSlug}`);
+
+  await card.getByRole('button', { name: 'Cerrar sugerencias del agente' }).click();
+  await expect(card).toBeHidden();
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByTestId('ask-agent-card')).toHaveCount(0);
 });

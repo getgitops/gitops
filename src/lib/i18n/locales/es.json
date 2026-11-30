@@ -3099,6 +3099,23 @@
       "copyFailed": "No se pudo copiar al portapapeles",
       "advanced": "Opción avanzada: clave MCP manual",
       "close": "Cerrar"
+    },
+    "prompts": {
+      "projectVulnerabilities": "Resume las vulnerabilidades abiertas de `{project}` ordenadas por gravedad.",
+      "projectMonitors": "¿Cómo van los monitores de `{project}`? ¿Ha habido caídas esta semana?",
+      "createMonitor": "Crea un monitor para {url} en `{project}`.",
+      "serviceFix": "¿Qué dependencias vulnerables tiene `{service}` y a qué versión debo actualizarlas?",
+      "serviceCves": "¿Qué CVEs recientes afectan a las tecnologías de `{service}`?"
+    },
+    "card": {
+      "titleConnect": "Pregúntale a tu agente",
+      "titleTry": "Prueba a preguntar…",
+      "descriptionConnect": "Conecta Claude a GitOps y hazle estas preguntas sobre tu proyecto.",
+      "descriptionTry": "Tu agente ya está conectado. Copia una pregunta y pégala en Claude.",
+      "connect": "Conectar Claude",
+      "copy": "Copiar pregunta",
+      "copied": "Pregunta copiada",
+      "dismiss": "Cerrar sugerencias del agente"
     }
   }
 }
