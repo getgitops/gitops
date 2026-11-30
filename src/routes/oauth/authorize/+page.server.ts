@@ -49,6 +49,14 @@ function errorRedirect(
   });
 }
 
+/**
+ * 303 to the client's `redirect_uri`. SvelteKit 3 refuses external redirects unless their origin
+ * is declared; this one is safe because the URI was matched exactly against the registered ones.
+ */
+function redirectToClient(redirectUri: string, location: string): never {
+  throw redirect(303, location, { external: [new URL(redirectUri).origin] });
+}
+
 export async function load({ url, setHeaders }) {
   if (!oauthService.isEnabled()) throw error(404, 'Not found');
   // the consent screen must not be framed (clickjacking on "Allow")
@@ -57,7 +65,7 @@ export async function load({ url, setHeaders }) {
   const validation = await oauthService.validateAuthorizeRequest(readParams(url.searchParams));
   if (!validation.ok) {
     if (validation.kind === 'page') return { invalid: validation.description };
-    throw redirect(303, errorRedirect(validation, oauthIssuer(url)));
+    redirectToClient(validation.redirectUri, errorRedirect(validation, oauthIssuer(url)));
   }
 
   return {
@@ -77,13 +85,13 @@ export const actions = {
     const validation = await oauthService.validateAuthorizeRequest(readParams(form));
     if (!validation.ok) {
       if (validation.kind === 'page') throw error(400, validation.description);
-      throw redirect(303, errorRedirect(validation, oauthIssuer(url)));
+      redirectToClient(validation.redirectUri, errorRedirect(validation, oauthIssuer(url)));
     }
 
     const issuer = oauthIssuer(url);
     if (form.get('decision') !== 'allow') {
-      throw redirect(
-        303,
+      redirectToClient(
+        validation.redirectUri,
         callbackUrl(validation.redirectUri, issuer, validation.state, {
           error: 'access_denied',
           error_description: 'The user denied the request',
@@ -98,6 +106,9 @@ export const actions = {
       codeChallenge: validation.codeChallenge,
       resource: validation.resource,
     });
-    throw redirect(303, callbackUrl(validation.redirectUri, issuer, validation.state, { code }));
+    redirectToClient(
+      validation.redirectUri,
+      callbackUrl(validation.redirectUri, issuer, validation.state, { code }),
+    );
   },
 };
