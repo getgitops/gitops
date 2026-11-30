@@ -414,12 +414,13 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   - `integration_disabled`: its type is off in the environment (Slack without `SLACK_CLIENT_ID`/`SECRET`), or the
     organization disconnected it (e.g., last Slack workspace was removed)
   - `unavailable`: no transport registered
-  
+
   It is computed, never stored. When an organization removes its last Slack workspace (`removeSlackWorkspace()`),
   `disableForIntegration()` disables all enabled Slack channels with `disabledReason: 'integration'`; when Slack
   is installed again, `restoreForIntegration()` enables only those back (ones manually disabled or failed stay
   as they are). `deliver()` only sends to `connected` channels, the views (`toView()`, alert channel options)
   carry it, and the settings list badges `integration_disabled`.
+
 - Paused alerts and delivery status: `alertDelivery()` (`#lib/alerts/delivery.ts`, shared with the
   client) says whether an alert is `live`: it has email recipients or at least one connected
   channel. It computes `disconnectedTypes` (types of the alert's disconnected channels without repeats,
@@ -628,6 +629,11 @@ Making an event alertable:
 monitors, monitors/new, monitors/[id], monitors/[id]/edit}`, thin routes over
   `#lib/server/monitoring/page.ts`; components in `#lib/components/monitoring/`; the Code Report
   service page shows its monitors (`service-monitors.ts`).
+- Public API (`/api/monitoring/{monitors,monitors/[id],monitors/[id]/test,status}`, ADR 0005, logic in
+  `#lib/server/monitoring/api.ts`): permission-first (404 unreadable project/monitor, 403 no action,
+  409 `module_disabled`). Responses only carry `headerNames`/`hasHeaders`/`hasBody`, never header
+  values or the body, and URLs are the display URL. An `mcp` key sending `headers` or `body` on create
+  gets 400 `mcp_monitor_secrets_not_allowed`; other keys and sessions are unchanged.
 
 ## CVE feed
 
