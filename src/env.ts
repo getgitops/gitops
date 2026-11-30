@@ -53,6 +53,7 @@ export const variables = defineEnvVars({
   MONITORING_INCIDENT_RETENTION_DAYS: optional,
   MCP_RATE_LIMIT_PER_MINUTE: optional,
   MCP_OAUTH_RESOURCES: optional,
+  PUBLIC_MCP_URL: { ...optional, public: true },
   CVE_FEED_ENABLED: optional,
   CVE_FEED_SYNC_INTERVAL: optional,
   CVE_FEED_MIN_SEVERITY: optional,

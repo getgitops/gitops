@@ -20,7 +20,10 @@
     "searchProjects": "Search project…",
     "noProjectsFound": "No project matches.",
     "noOrganization": "No organization",
-    "breadcrumbs": "Breadcrumbs"
+    "breadcrumbs": "Breadcrumbs",
+    "connectAi": "Connect with AI",
+    "connectAiCommand": "Connect Claude / AI agent",
+    "mcpConnected": "MCP connected"
   },
   "sidebar": {
     "organization": "Organization",
@@ -173,7 +176,23 @@
     "oauthBadge": "OAuth",
     "oauthConnectedUntil": "connected until",
     "oauthKeyHelp": "Connected through OAuth: it renews itself. You can only revoke it.",
-    "oauthCannotRegenerate": "OAuth keys cannot be regenerated; revoke the connection and connect again."
+    "oauthCannotRegenerate": "OAuth keys cannot be regenerated; revoke the connection and connect again.",
+    "agents": {
+      "title": "Connected AI agents",
+      "description": "Connections from Claude and other agents acting with your permissions. Revoke them when you no longer use them.",
+      "connectTitle": "Connect an agent",
+      "connectDescription": "Add GitOps as a connector in Claude.ai, Claude Code or VS Code.",
+      "connectButton": "Connect an agent",
+      "empty": "No agents connected yet.",
+      "connectedBadge": "Connected",
+      "expiredBadge": "Expired",
+      "client": "Client",
+      "createdAt": "Connected on",
+      "revokeTitle": "Revoke connection",
+      "revokeDescription": "\"{name}\" will lose access to GitOps immediately. You can connect it again whenever you want.",
+      "revokeConfirm": "Revoke connection",
+      "revokeAria": "Revoke the {name} connection"
+    }
   },
   "common": {
     "loading": "Loading...",
@@ -3055,5 +3074,31 @@
     "errorInvalidRedirect": "The return address does not match the one registered by the application, so nothing was authorized.",
     "errorDisabled": "This connector is not enabled on this GitOps instance.",
     "backToGitops": "Back to GitOps"
+  },
+  "mcp": {
+    "connect": {
+      "title": "Connect your AI agent",
+      "description": "Ask Claude about your projects, vulnerabilities and monitors. The agent acts with your permissions and never reaches the vault.",
+      "tabsLabel": "Client",
+      "tabClaudeAi": "Claude.ai",
+      "tabClaudeCode": "Claude Code / VS Code",
+      "urlLabel": "Connector URL",
+      "copyUrl": "Copy URL",
+      "urlCopied": "URL copied",
+      "claudeAiStep1": "In Claude.ai open Settings → Connectors.",
+      "claudeAiStep2": "Click \"Add custom connector\".",
+      "claudeAiStep3": "Paste the connector URL and click \"Connect\".",
+      "claudeAiStep4": "Sign in to GitOps when asked.",
+      "claudeAiStep5": "Review what the connector asks for and click \"Allow\".",
+      "commandLabel": "Command",
+      "copyCommand": "Copy command",
+      "commandCopied": "Command copied",
+      "claudeCodeStep1": "Run this command in your terminal:",
+      "claudeCodeStep2": "Inside Claude Code type /mcp, pick \"gitops\" and press \"Authenticate\".",
+      "claudeCodeStep3": "Sign in to GitOps and click \"Allow\".",
+      "copyFailed": "Could not copy to the clipboard",
+      "advanced": "Advanced option: manual MCP key",
+      "close": "Close"
+    }
   }
 }

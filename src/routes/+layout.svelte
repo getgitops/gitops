@@ -3,10 +3,12 @@
   import { onMount, type Snippet } from 'svelte';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { BookOpen, ChevronRight, FolderKanban, LogOut, UserRound } from '@lucide/svelte';
+  import { Bot, BookOpen, ChevronRight, FolderKanban, LogOut, UserRound } from '@lucide/svelte';
   import AppNavbar from '#lib/components/AppNavbar.svelte';
   import AppSidebar from '#lib/components/AppSidebar.svelte';
   import WhatsNewBanner from '#lib/components/WhatsNewBanner.svelte';
+  import ConnectAgentModal from '#lib/components/mcp/ConnectAgentModal.svelte';
+  import { connectAgent, openConnectAgent } from '#lib/components/mcp/connect-agent.svelte';
   import { CommandPalette, Toaster, type CommandGroup } from '#lib/components/ui';
   import { scrollLock, overlayLayer } from '#lib/components/ui/overlay';
   import { activeItem, buildNavigation, isModuleActive } from '#lib/navigation';
@@ -144,6 +146,18 @@
       label: $_('nav.account'),
       items: [
         { id: 'profile', label: $_('nav.profile'), icon: UserRound, run: () => goto('/profile') },
+        ...(data.mcpUrl
+          ? [
+              {
+                id: 'connect-agent',
+                label: $_('nav.connectAiCommand'),
+                hint: data.mcpConnected ? $_('nav.mcpConnected') : undefined,
+                keywords: 'mcp claude agente agent ia ai',
+                icon: Bot,
+                run: openConnectAgent,
+              },
+            ]
+          : []),
         {
           id: 'docs',
           label: $_('nav.howTo'),
@@ -175,6 +189,9 @@
     <AppNavbar
       user={data.user}
       settingsHref={data.canAccessClusterSettings ? '/gitops-settings/orgs' : null}
+      mcpAvailable={Boolean(data.mcpUrl)}
+      mcpConnected={Boolean(data.mcpConnected)}
+      onconnectagent={openConnectAgent}
       onsearch={data.user ? () => (searchOpen = true) : undefined}
       menuOpen={mobileMenuOpen}
       onmenu={() => (mobileMenuOpen = !mobileMenuOpen)}
@@ -263,6 +280,9 @@
         groups={searchGroups}
         placeholder={$_('nav.searchPlaceholder')}
       />
+    {/if}
+    {#if data.user && data.mcpUrl}
+      <ConnectAgentModal bind:open={connectAgent.open} url={data.mcpUrl} />
     {/if}
     <Toaster />
   </div>
