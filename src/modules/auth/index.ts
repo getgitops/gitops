@@ -10,10 +10,13 @@ import { PasswordResetService } from './application/password-reset.service';
 import { CanCanService } from './application/cancan.service';
 import { RoleService } from './application/role.service';
 import { SsoService } from './application/sso.service';
+import { OAuthService } from './application/oauth.service';
 import { UserRepository } from './infrastructure/repositories/user.repository';
 import { RoleRepository } from './infrastructure/repositories/role.repository';
 import { ApiKeyRepository } from './infrastructure/repositories/apikey.repository';
+import { OAuthClientRepository } from './infrastructure/repositories/oauth-client.repository';
 import { UserAccessRepository } from './infrastructure/repositories/user-access.repository';
+import { readOAuthResources } from './infrastructure/config/oauth.config';
 import { readGoogleSsoConfig } from './infrastructure/config/google-sso.config';
 import { GoogleOidcClient } from './infrastructure/oidc/google-oidc.client';
 import { InvitationNotifier } from './infrastructure/notifications/invitation.notifier';
@@ -39,6 +42,20 @@ export const apiKeysService = new ApiKeysService(
   eventBus,
   userRepository,
 );
+
+export const oauthService = new OAuthService({
+  clients: new OAuthClientRepository(),
+  keys: apiKeysService,
+  users: userRepository,
+  secret: () => passwordService.ensureEncryptionKey(),
+  resources: readOAuthResources,
+});
+export {
+  OAuthTokenError,
+  type AuthorizeValidation,
+  type TokenResponse,
+} from './application/oauth.service';
+export { OAuthRegistrationError } from './domain/oauth.domain';
 
 export const authService = new AuthService(
   userRepository,

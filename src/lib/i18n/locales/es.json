@@ -169,7 +169,11 @@
     "gcpDescription": "Inicio de sesión con tu cuenta de Google Workspace.",
     "passwordHint": "Mínimo 8 caracteres.",
     "languageSaved": "Idioma cambiado",
-    "googleSso": "Google Workspace SSO"
+    "googleSso": "Google Workspace SSO",
+    "oauthBadge": "OAuth",
+    "oauthConnectedUntil": "conectada hasta",
+    "oauthKeyHelp": "Conectada por OAuth: se renueva sola. Solo puedes revocarla.",
+    "oauthCannotRegenerate": "Las claves OAuth no se pueden regenerar; revoca la conexión y vuelve a conectar."
   },
   "common": {
     "loading": "Cargando...",
@@ -3034,5 +3038,22 @@
       "notFoundDescription": "Está asignado al proyecto, pero ya no aparece en el backend. Puede haberse borrado o renombrado.",
       "backToStacks": "Volver a los stacks"
     }
+  },
+  "oauth": {
+    "title": "Autorizar acceso",
+    "eyebrow": "Conector",
+    "consentSubtitle": "Una aplicación quiere conectarse a tu cuenta de GitOps.",
+    "clientName": "Aplicación",
+    "clientNameNote": "Este nombre lo declara la propia aplicación; GitOps no puede verificarlo.",
+    "redirectsTo": "Cuando decidas, volverás a",
+    "signedInAs": "Sesión iniciada como",
+    "warning": "Actuará con tus permisos en todas tus organizaciones y proyectos. Nunca tendrá acceso al vault. Puedes revocarlo en tu perfil.",
+    "allow": "Permitir",
+    "deny": "Denegar",
+    "errorTitle": "No podemos continuar",
+    "errorUnknownClient": "La aplicación no está registrada o el enlace está incompleto. Vuelve a la aplicación e inténtalo de nuevo.",
+    "errorInvalidRedirect": "La dirección de retorno no coincide con la que registró la aplicación, así que no se ha autorizado nada.",
+    "errorDisabled": "Este conector no está activado en esta instancia de GitOps.",
+    "backToGitops": "Volver a GitOps"
   }
 }

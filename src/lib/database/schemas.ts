@@ -70,9 +70,30 @@ export const ApiKeyEntity = entity('api_keys', {
   rotatedAt: timestamp(),
   /** Para qué superficie es la clave: 'api' (por defecto) o 'mcp' (agentes IA, siempre personal, sin vault). Las filas antiguas sin el campo cuentan como 'api'. */
   audience: text().default('api'),
+  /** Cliente OAuth (ADR 0006) que obtuvo esta clave; null = clave manual. Las filas antiguas sin el campo son manuales. */
+  oauthClientId: text(),
+  /** sha256 del refresh token de una clave OAuth (nunca el token). */
+  refreshHash: text(),
+  /** Caducidad del refresh token de una clave OAuth (ventana deslizante). */
+  refreshExpiresAt: timestamp(),
   createdAt: timestamp()
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
+});
+
+// clientes OAuth públicos registrados dinámicamente (RFC 7591, ADR 0006)
+export const OAuthClientEntity = entity('oauth_clients', {
+  id: uuid().primaryKey(),
+  /** Identificador público (`goc_…`) que el cliente envía como client_id. */
+  clientId: text().notNull(),
+  clientName: text().notNull(),
+  redirectUris: json()
+    .notNull()
+    .$defaultFn(() => []),
+  createdAt: timestamp()
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+  lastUsedAt: timestamp(),
 });
 
 export const UserAccessEntity = entity('user_access', {

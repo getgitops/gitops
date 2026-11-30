@@ -169,7 +169,11 @@
     "gcpDescription": "Sign in with your Google Workspace account.",
     "passwordHint": "At least 8 characters.",
     "languageSaved": "Language changed",
-    "googleSso": "Google Workspace SSO"
+    "googleSso": "Google Workspace SSO",
+    "oauthBadge": "OAuth",
+    "oauthConnectedUntil": "connected until",
+    "oauthKeyHelp": "Connected through OAuth: it renews itself. You can only revoke it.",
+    "oauthCannotRegenerate": "OAuth keys cannot be regenerated; revoke the connection and connect again."
   },
   "common": {
     "loading": "Loading...",
@@ -3034,5 +3038,22 @@
       "notFoundDescription": "It is assigned to the project but no longer shows up in the backend. It may have been deleted or renamed.",
       "backToStacks": "Back to the stacks"
     }
+  },
+  "oauth": {
+    "title": "Authorize access",
+    "eyebrow": "Connector",
+    "consentSubtitle": "An application wants to connect to your GitOps account.",
+    "clientName": "Application",
+    "clientNameNote": "This name is declared by the application itself; GitOps cannot verify it.",
+    "redirectsTo": "After you decide, you will be sent to",
+    "signedInAs": "Signed in as",
+    "warning": "It will act with your permissions in all your organizations and projects. It will never have access to the vault. You can revoke it from your profile.",
+    "allow": "Allow",
+    "deny": "Deny",
+    "errorTitle": "We cannot continue",
+    "errorUnknownClient": "The application is not registered or the link is incomplete. Go back to the application and try connecting again.",
+    "errorInvalidRedirect": "The return address does not match the one registered by the application, so nothing was authorized.",
+    "errorDisabled": "This connector is not enabled on this GitOps instance.",
+    "backToGitops": "Back to GitOps"
   }
 }

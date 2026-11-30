@@ -61,7 +61,8 @@ Claude Code ──MCP (HTTP + Bearer gvs_…)──▶ gitops-mcp ──REST + s
     --header "Authorization: Bearer gvs_…"
   ```
 
-  OAuth is only required for the Claude.ai web/desktop connectors (future phase, #132).
+  OAuth is only required for the Claude.ai web/desktop connectors (see
+  [ADR 0006](0006-mcp-oauth.md), #132).
 
 ### Vault is out, with two independent barriers
 
@@ -197,4 +198,5 @@ errors become tool errors (`isError: true`) with the `code` and message, never a
 ## Out of scope (v1)
 
 Vault and secrets in general; editing or deleting monitors; launching scans; alerts and channels;
-State IaC (possible v2); OAuth 2.1 and Claude.ai connectors (#132).
+State IaC (possible v2). OAuth 2.1 and the Claude.ai connectors are covered by
+[ADR 0006](0006-mcp-oauth.md) (#132).

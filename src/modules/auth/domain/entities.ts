@@ -78,6 +78,10 @@ export type ApiKeyView = {
   rotatedAt?: string | null;
   /** 'mcp' keys are personal, act with their user's permissions and never reach the vault. */
   audience: 'api' | 'mcp';
+  /** Client that obtained this key through OAuth (ADR 0006); null for manual keys. */
+  oauthClientId?: string | null;
+  /** When the refresh token of an OAuth key stops being valid (sliding window). */
+  refreshExpiresAt?: string | null;
   createdAt: string;
 };
 
@@ -92,4 +96,6 @@ export type AuthenticatedApiKey = {
   role: SessionRole | null;
   /** Absent means 'api'. */
   audience?: 'api' | 'mcp';
+  /** True when the key was issued through OAuth (ADR 0006). */
+  oauth?: boolean;
 };
