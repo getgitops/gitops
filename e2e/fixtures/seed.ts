@@ -56,6 +56,7 @@ export type SeedOutput = {
   outsiderOrgSlug: string;
   outsiderProjectSlug: string;
   seededServiceSlug: string;
+  seededServiceId: string;
   apiKeys: {
     readOnly: string;
     write: string;
@@ -562,6 +563,7 @@ export async function seedAll(): Promise<SeedOutput> {
     outsiderOrgSlug: requireSeedSlug(outsiderOrg.slug, 'outsider organization'),
     outsiderProjectSlug: requireSeedSlug(outsiderProject.slug, 'outsider project'),
     seededServiceSlug: seededService.slug,
+    seededServiceId: seededService.id,
     apiKeys: {
       readOnly: readOnlyApiKeyToken,
       write: writeApiKeyToken,
