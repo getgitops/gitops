@@ -60,6 +60,10 @@ export type SeedOutput = {
     readOnly: string;
     write: string;
     outsiderProject: string;
+    /** Personal `mcp` key of the Project Admin persona (acts with the user's permissions, no vault). */
+    mcpProjectAdmin: string;
+    /** Personal `api` key of the same user: has no role, so no permissions. */
+    personalProjectAdmin: string;
   };
 };
 
@@ -490,6 +494,18 @@ export async function seedAll(): Promise<SeedOutput> {
     createdByUserId: clusterAdmin.userId,
   });
 
+  const { token: mcpProjectAdminToken } = await apiKeysService.createApiKey(
+    projectAdminUser.userId,
+    'e2e-mcp-project-admin',
+    null,
+    'mcp',
+  );
+  const { token: personalProjectAdminToken } = await apiKeysService.createApiKey(
+    projectAdminUser.userId,
+    'e2e-personal-project-admin',
+    null,
+  );
+
   return {
     personas: {
       clusterAdmin: { userId: clusterAdmin.userId, username: clusterAdmin.username },
@@ -566,6 +582,8 @@ export async function seedAll(): Promise<SeedOutput> {
       readOnly: readOnlyApiKeyToken,
       write: writeApiKeyToken,
       outsiderProject: outsiderApiKeyToken,
+      mcpProjectAdmin: mcpProjectAdminToken,
+      personalProjectAdmin: personalProjectAdminToken,
     },
   };
 }

@@ -14,7 +14,8 @@ function errorMessage(err: unknown) {
 }
 
 function notFoundStatus(err: unknown) {
-  return err instanceof Error && (err.message === 'Secret not found' || err.message === 'Folder not found')
+  return err instanceof Error &&
+    (err.message === 'Secret not found' || err.message === 'Folder not found')
     ? 404
     : 400;
 }
@@ -29,7 +30,8 @@ function normalizePath(path: string | null) {
 async function authorize(
   url: URL,
   locals: App.Locals,
-  permission: 'project:vault:secrets:read' | 'project:vault:secrets:update' | 'project:vault:secrets:delete',
+  permission:
+    'project:vault:secrets:read' | 'project:vault:secrets:update' | 'project:vault:secrets:delete',
 ) {
   const projectId = url.searchParams.get('projectId')?.trim();
   if (!projectId) {
@@ -53,7 +55,7 @@ async function authorize(
     if (apiKey.projectId !== project.id) {
       return { error: json({ error: 'Forbidden' }, { status: 403 }) };
     }
-    if (!cancanService.canApiKey(apiKey, permission, context)) {
+    if (!(await cancanService.canApiKey(apiKey, permission, context))) {
       return { error: json({ error: 'Forbidden' }, { status: 403 }) };
     }
   } else if (!(await cancanService.canSessionUser(locals.user, permission, context))) {
@@ -72,7 +74,11 @@ export async function GET({ params, url, locals }) {
 
   try {
     const folder = await vaultService.getFolderByPath(auth.project.id, path);
-    const secret = await vaultService.findSecretByKey(auth.project.id, folder?.id ?? null, params.key);
+    const secret = await vaultService.findSecretByKey(
+      auth.project.id,
+      folder?.id ?? null,
+      params.key,
+    );
     if (!secret) return json({ error: 'Secret not found' }, { status: 404 });
     return json({ secret });
   } catch (err) {

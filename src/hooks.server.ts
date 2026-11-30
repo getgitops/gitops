@@ -33,9 +33,17 @@ import {
   SLACK_LINK_PATH,
 } from '#modules/notifications';
 import { rememberDevOrigin } from '#lib/server/infra/notifications';
+import { apiError } from '#lib/server/api';
+import {
+  consumeMcpRateLimit,
+  createMcpRateLimiter,
+  parseMcpRateLimit,
+} from '#lib/server/infra/mcp-rate-limit';
 import { createLogger, createRequestLogger, logHttpRequest, logger } from '#lib/server/logger';
 
 const startupLog = createLogger('startup');
+
+const mcpRateLimiter = createMcpRateLimiter(parseMcpRateLimit(env.MCP_RATE_LIMIT_PER_MINUTE));
 
 const appEnvironment = resolveAppEnvironment(env.GITOPS_ENVIRONMENT, import.meta.env.DEV, (value) =>
   startupLog.warn({ value }, '[startup] invalid GITOPS_ENVIRONMENT, using the default'),
@@ -215,9 +223,20 @@ const authGuard: Handle = async ({ event, resolve }) => {
 
     event.locals.apiKey = apiKey;
 
+    const isMcp = apiKey.audience === 'mcp';
+
+    if (isMcp) {
+      // vault never reaches an MCP key, whatever its user's role allows (ADR 0005)
+      if (pathname === '/api/vault' || pathname.startsWith('/api/vault/')) {
+        return apiError(403, 'forbidden', 'Vault is not available to MCP API keys');
+      }
+      const limited = consumeMcpRateLimit(mcpRateLimiter, apiKey.id);
+      if (limited) return limited;
+    }
+
     return runWithActor(
       {
-        name: `apikey:${apiKey.name}`,
+        name: `${isMcp ? 'mcp' : 'apikey'}:${apiKey.name}`,
         email: `apikey+${apiKey.id}@gitops.local`,
         apiKeyId: apiKey.id,
         apiKeyProjectId: apiKey.projectId,

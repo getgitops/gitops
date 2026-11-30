@@ -68,6 +68,8 @@ export const ApiKeyEntity = entity('api_keys', {
   revokedAt: timestamp(),
   /** Última vez que se regeneró el secreto de la clave; null si nunca se ha rotado. */
   rotatedAt: timestamp(),
+  /** Para qué superficie es la clave: 'api' (por defecto) o 'mcp' (agentes IA, siempre personal, sin vault). Las filas antiguas sin el campo cuentan como 'api'. */
+  audience: text().default('api'),
   createdAt: timestamp()
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
