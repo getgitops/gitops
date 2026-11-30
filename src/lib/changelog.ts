@@ -15,6 +15,30 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.8.0',
+    date: '2026-11-30',
+    es: {
+      title: 'Conecta el MCP de GitOps con OAuth',
+      summary:
+        'Añade GitOps como conector en Claude.ai o en Claude Code iniciando sesión, sin copiar claves.',
+      changes: [
+        'Conector personalizado en Claude.ai con la URL https://mcp.cloud.getgitops.com/mcp: inicias sesión en GitOps y aceptas el acceso.',
+        'Cada conexión aparece en tu perfil con la etiqueta «OAuth» y la puedes revocar cuando quieras.',
+        'Las claves MCP que ya tienes siguen funcionando igual.',
+      ],
+    },
+    en: {
+      title: 'Connect the GitOps MCP with OAuth',
+      summary:
+        'Add GitOps as a connector in Claude.ai or Claude Code by signing in, without copying keys.',
+      changes: [
+        'Custom connector in Claude.ai with the URL https://mcp.cloud.getgitops.com/mcp: sign in to GitOps and allow access.',
+        'Each connection shows up in your profile with an “OAuth” badge and can be revoked at any time.',
+        'Your existing MCP keys keep working as before.',
+      ],
+    },
+  },
+  {
     version: '1.7.0',
     date: '2026-11-30',
     es: {

@@ -129,6 +129,17 @@ export const actions = {
       return fail(400, { section: 'apiKeys', message: 'Key id is required.' });
     }
 
+    // an OAuth key renews itself with its refresh token (ADR 0006): it can only be revoked
+    const own = (await apiKeysService.listActiveApiKeys(locals.user.id)).find(
+      (key) => key.id === keyId,
+    );
+    if (own?.oauthClientId) {
+      return fail(400, {
+        section: 'apiKeys',
+        message: 'OAuth keys cannot be regenerated; revoke the connection and connect again.',
+      });
+    }
+
     const { token, key } = await apiKeysService.regenerateApiKey(locals.user.id, keyId);
 
     return {
