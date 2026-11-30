@@ -37,6 +37,7 @@ export const apiKeysService = new ApiKeysService(
   roleRepository,
   projectService,
   eventBus,
+  userRepository,
 );
 
 export const authService = new AuthService(

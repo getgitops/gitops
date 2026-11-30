@@ -124,7 +124,7 @@ export class CanCanService {
       if (apiKey.projectId || !apiKey.userId) return false;
       if (isVaultPermission(permission)) return false;
       const user = await this.userRepository.findById(apiKey.userId);
-      if (!user) return false;
+      if (!user || user.disabled || user.status !== 'active') return false;
       return this.canForUser(user, permission, context);
     }
 

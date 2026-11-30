@@ -415,6 +415,24 @@ describe('CanCanService', () => {
       ).resolves.toBe(false);
     });
 
+    it('denies a disabled or still invited user', async () => {
+      const context = { scope: 'project' as const, projectId: 'kettu' };
+      const admin = role({ id: 'admin', slug: 'admin' });
+      const disabled = user({ id: 'off', role: admin });
+      disabled.disabled = true;
+      const invited = user({ id: 'inv', role: admin });
+      invited.status = 'invited';
+      userRepository.rows.set('off', disabled);
+      userRepository.rows.set('inv', invited);
+
+      await expect(service.canApiKey(mcpKey('off'), 'project:project:read', context)).resolves.toBe(
+        false,
+      );
+      await expect(service.canApiKey(mcpKey('inv'), 'project:project:read', context)).resolves.toBe(
+        false,
+      );
+    });
+
     it('denies an unknown user, a missing userId and a project-bound key', async () => {
       const context = { scope: 'project' as const, projectId: 'kettu' };
       await expect(

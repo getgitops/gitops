@@ -207,7 +207,9 @@ describe('ApiKeysService', () => {
 
   it('authenticate returns the audience of the key', async () => {
     const repository = createRepositoryMock();
-    const service = new ApiKeysService(repository);
+    const service = new ApiKeysService(repository, undefined, undefined, undefined, {
+      findById: async () => ({ disabled: false, status: 'active' }),
+    });
 
     repository.findValidByHash.mockImplementation(async () => apiKey({ audience: 'mcp' }));
     await expect(service.authenticate('gvs_121212')).resolves.toMatchObject({
@@ -219,6 +221,30 @@ describe('ApiKeysService', () => {
 
     repository.findValidByHash.mockImplementation(async () => apiKey());
     await expect(service.authenticate('gvs_121212')).resolves.toMatchObject({ audience: 'api' });
+  });
+
+  it.each([
+    ['disabled', { disabled: true, status: 'active' }],
+    ['invited', { disabled: false, status: 'invited' }],
+    ['missing', null],
+  ])('does not authenticate an mcp key of a %s user', async (_label, user) => {
+    const repository = createRepositoryMock();
+    repository.findValidByHash.mockImplementation(async () => apiKey({ audience: 'mcp' }));
+    const service = new ApiKeysService(repository, undefined, undefined, undefined, {
+      findById: async () => user,
+    });
+
+    await expect(service.authenticate('gvs_121212')).resolves.toBeNull();
+  });
+
+  it('authenticates an mcp key of an active user', async () => {
+    const repository = createRepositoryMock();
+    repository.findValidByHash.mockImplementation(async () => apiKey({ audience: 'mcp' }));
+    const service = new ApiKeysService(repository, undefined, undefined, undefined, {
+      findById: async () => ({ disabled: false, status: 'active' }),
+    });
+
+    await expect(service.authenticate('gvs_121212')).resolves.toMatchObject({ audience: 'mcp' });
   });
 
   it('keeps the audience when regenerating a key', async () => {

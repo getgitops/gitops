@@ -28,12 +28,17 @@ type ProjectLookup = {
   getProject(id: string): Promise<{ id: string; organization?: { id: string } | null } | null>;
 };
 
+type UserLookup = {
+  findById(id: string): Promise<{ disabled?: boolean; status?: string } | null>;
+};
+
 export class ApiKeysService {
   constructor(
     private readonly apiKeyRepository: ApiKeyRepository,
     private readonly roleRepository?: RoleLookup,
     private readonly projectLookup?: ProjectLookup,
     private readonly events?: EventPublisher,
+    private readonly userLookup?: UserLookup,
   ) {}
 
   async listActiveApiKeys(userId: string): Promise<ApiKeyView[]> {
@@ -74,6 +79,14 @@ export class ApiKeysService {
     // a project key whose role is gone or was moved has no permissions left, so it must not authenticate
     if (key.projectId && (!role || role.scope !== 'project' || role.projectId !== key.projectId)) {
       return null;
+    }
+
+    // an mcp key acts as its user: a missing, disabled or still invited user leaves it useless
+    if (key.audience === 'mcp') {
+      const user = key.userId ? await this.userLookup?.findById(key.userId) : null;
+      if (!user || user.disabled || user.status !== 'active') {
+        return null;
+      }
     }
 
     let organizationId: string | null = role?.project?.organization?.id ?? null;
