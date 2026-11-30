@@ -1,6 +1,6 @@
 # ADR 0005: MCP server for AI agents, a stateless client of the public API
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-30
 - Issues: #122 (epic), #123
 
@@ -166,20 +166,20 @@ agent can repeat to the user: "billing-api: score 72, 2 critical, policy failed"
 compact JSON** (only the fields above, nulls dropped). Lists carry `nextCursor` and the tool
 accepts `cursor`, so the agent pages instead of receiving everything.
 
-| Tool                           | API                                                  |
-| ------------------------------ | ---------------------------------------------------- |
-| `list_projects`                | `GET /api/projects`                                  |
-| `list_services`                | `GET /api/code-report/services`                      |
-| `get_service_report`           | `GET /api/code-report/services/[id]`                 |
-| `list_service_vulnerabilities` | `GET /api/code-report/services/[id]/vulnerabilities` |
-| `get_monitoring_status`        | `GET /api/monitoring/status`                         |
-| `list_monitors`                | `GET /api/monitoring/monitors`                       |
-| `get_monitor`                  | `GET /api/monitoring/monitors/[id]`                  |
-| `create_monitor` (write)       | `POST /api/monitoring/monitors` (no headers/body)    |
-| `test_monitor` (write)         | `POST /api/monitoring/monitors/[id]/test`            |
-| `get_cve_watchlist`            | `GET /api/cves/watchlist`                            |
-| `list_cve_feed`                | `GET /api/cves/feed`                                 |
-| `get_cve`                      | `GET /api/cves/[cve]`                                |
+| Tool                     | API                                                  |
+| ------------------------ | ---------------------------------------------------- |
+| `list_projects`          | `GET /api/projects`                                  |
+| `list_services`          | `GET /api/code-report/services`                      |
+| `get_code_report`        | `GET /api/code-report/services/[id]`                 |
+| `list_service_cves`      | `GET /api/code-report/services/[id]/vulnerabilities` |
+| `get_monitoring_status`  | `GET /api/monitoring/status`                         |
+| `list_monitors`          | `GET /api/monitoring/monitors`                       |
+| `get_monitor`            | `GET /api/monitoring/monitors/[id]`                  |
+| `create_monitor` (write) | `POST /api/monitoring/monitors` (no headers/body)    |
+| `test_monitor` (write)   | `POST /api/monitoring/monitors/[id]/test`            |
+| `get_cve_watchlist`      | `GET /api/cves/watchlist`                            |
+| `list_technology_cves`   | `GET /api/cves/feed`                                 |
+| `get_cve`                | `GET /api/cves/[cve]`                                |
 
 Write tools are annotated (`readOnlyHint: false`) so clients ask the user before running them. API
 errors become tool errors (`isError: true`) with the `code` and message, never a stack trace.
