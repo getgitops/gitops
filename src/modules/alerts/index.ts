@@ -56,6 +56,7 @@ const alertChannels: NotificationChannelsPort = {
       type: channel.type,
       scope: channel.scope,
       enabled: channel.enabled,
+      connection: notificationChannelService.connection(channel),
     }));
   },
   deliver: (channelId, message, context) =>

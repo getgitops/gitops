@@ -97,7 +97,14 @@ async function channelOptions(location: AlertLocation): Promise<AlertChannelOpti
     type: channel.type,
     scope: channel.scope,
     enabled: channel.enabled,
+    connection: notificationChannelService.connection(channel),
   }));
+}
+
+/** Types with a transport whose integration is off (Slack without `SLACK_CLIENT_ID`/`SECRET`). */
+function disconnectedTypes(): string[] {
+  const available = new Set<string>(notificationChannelService.availableTypes());
+  return notificationChannelService.registeredTypes().filter((type) => !available.has(type));
 }
 
 async function recipientOptions(location: AlertLocation) {
@@ -207,6 +214,7 @@ export async function loadAlertList(
     recipientUsers: own.users,
     recipientRoles: own.roles,
     channels,
+    disconnectedTypes: disconnectedTypes(),
     mailConfigured: isMailConfigured(),
     external,
     settings,
@@ -305,6 +313,7 @@ export async function loadAlertEditor(
     recipientUsers: recipients.users,
     recipientRoles: recipients.roles,
     channels,
+    disconnectedTypes: disconnectedTypes(),
     mailConfigured: isMailConfigured(),
     external,
     canSave: alert ? allowed.canUpdate : allowed.canCreate,
@@ -451,7 +460,11 @@ export function alertActions(
       const result = await updateAlert(event.locals, alertId, {
         enabled: form.get('enabled') === 'true',
       });
-      if (!result.ok) return fail(result.status, { error: result.error, alertId });
+      if (!result.ok) {
+        // switching on an alert whose channels are all disconnected: say why
+        const code = result.errors?.channelIds;
+        return fail(result.status, { error: code ?? result.error, alertId });
+      }
       return { toggled: alertId };
     },
 

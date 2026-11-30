@@ -2084,7 +2084,9 @@
       "mail_not_configured": "SMTP is not configured and the alert has no channels: there is nowhere to send the test.",
       "test_rate_limited": "You sent too many tests. Wait a few minutes.",
       "unknown_channel": "Some channel does not exist or can't be used from here.",
-      "forbidden_channel": "You are not allowed to add channels to the alert."
+      "forbidden_channel": "You are not allowed to add channels to the alert.",
+      "channel_disconnected": "That channel is disconnected: reconnect it in the alert settings before adding it.",
+      "no_active_destination": "The alert has no connected destination. Reconnect the channel or add email recipients to enable it."
     },
     "channels": {
       "mail": "Email",
@@ -2123,7 +2125,11 @@
       "channelsColumn": "Destinations",
       "settings": "Settings",
       "settingsInOrganization": "Notification settings (integrations, channels and external email) are managed from the organization.",
-      "settingsHelp": "Notification settings"
+      "settingsHelp": "Notification settings",
+      "paused": "Paused",
+      "disconnected": "{channel} disconnected",
+      "aChannel": "A channel",
+      "reconnectToEnable": "Reconnect the channel to enable the alert"
     },
     "editor": {
       "newTitle": "New alert",
@@ -2251,7 +2257,10 @@
       "saved": "Alert saved",
       "failed": "Could not complete it. Try again.",
       "notConfigured": "Not configured",
-      "configure": "Configure"
+      "configure": "Configure",
+      "disconnected": "Disconnected",
+      "disconnectedHelp": "{channel} disconnected: reconnect it to use it in alerts.",
+      "reconnect": "Reconnect"
     },
     "channel": {
       "before": "Before",
@@ -2626,11 +2635,12 @@
       "slackSetupLink": "Set it up",
       "slackAppRemove": "Disconnect",
       "slackAppRemoveTitle": "Disconnect {team}?",
-      "slackAppRemoveConfirm": "/gitops stops working in that workspace until it is installed again. Channels already connected keep posting; to revoke them, remove the app in Slack.",
+      "slackAppRemoveConfirm": "/gitops stops working in that workspace and, if it is the organization's last one, its Slack channels are disabled: alerts that only post to Slack are paused. They are enabled again when Slack is installed again.",
       "slackAppInstalledToast": "Slack app installed",
       "slackAppRemovedToast": "Workspace disconnected",
       "new": "New channel",
-      "newDescription": "A destination the alerts of the organization and all its projects can post to."
+      "newDescription": "A destination the alerts of the organization and all its projects can post to.",
+      "integrationDisabled": "Disconnected: integration switched off"
     },
     "slackApp": {
       "notInstalled": "This Slack workspace is not connected to GitOps. An organization admin has to click *Install in Slack* in GitOps (Settings → Alerts → Settings → Channels).",

@@ -12,12 +12,14 @@
     CircleHelp,
     Settings,
     Trash2,
+    Unplug,
     Webhook,
   } from '@lucide/svelte';
   import AlertSettingsPanel from './AlertSettingsPanel.svelte';
   import AlertWizard from './AlertWizard.svelte';
   import { Modal, toast } from '#lib/components/ui';
   import { _ } from '#lib/i18n';
+  import { alertDelivery } from '#lib/alerts/delivery';
   import { channelTargets, summarizeConditions } from '#lib/alerts/summary';
   import type { AlertListData, AlertRow } from '#lib/alerts/types';
 
@@ -58,6 +60,19 @@
     'google-chat': MessageSquare,
     webhook: Webhook,
   };
+
+  /** "Slack desconectado": the disconnected channel types of an alert left with nothing live. */
+  function disconnectedText(types: string[]) {
+    const names = types.map((type) =>
+      type === 'unknown'
+        ? t('alerts.list.aChannel')
+        : t(`alerts.channels.${type.replace('-', '_')}`),
+    );
+    return t('alerts.list.disconnected', { values: { channel: names.join(', ') } });
+  }
+
+  // a code from the toggle action (`no_active_destination`) or a plain message
+  const errorText = $derived(/^[a-z_]+$/.test(error) ? t(`alerts.errors.${error}`) : error);
 
   // el asistente: "Crear alerta" y "Editar" lo abren; sus enlaces siguen funcionando sin JS
   let wizardOpen = $state(false);
@@ -149,7 +164,7 @@
       class="rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-red-200"
       role="alert"
     >
-      {error}
+      {errorText}
     </p>
   {/if}
 
@@ -211,6 +226,13 @@
       </thead>
       <tbody class="divide-y divide-white/5">
         {#each alerts as alert (alert.id)}
+          {@const delivery = alertDelivery(alert, data.channels)}
+          {@const paused = alert.enabled && !delivery.live}
+          {@const statusText = paused
+            ? $_('alerts.list.paused')
+            : alert.enabled
+              ? $_('alerts.list.enabled')
+              : $_('alerts.list.disabled')}
           <tr data-testid="alert-row" class="align-top transition-colors hover:bg-white/2.5">
             <td class="px-5 py-3">
               {#if !readonly && data.canUpdate}
@@ -256,31 +278,53 @@
                 <form method="POST" action="?/toggle" use:enhance>
                   <input type="hidden" name="alertId" value={alert.id} />
                   <input type="hidden" name="enabled" value={alert.enabled ? 'false' : 'true'} />
+                  <!-- without a live destination it can't be switched: it resumes when a channel is back -->
                   <button
                     type="submit"
                     role="switch"
-                    aria-checked={alert.enabled}
+                    aria-checked={alert.enabled && delivery.live}
                     aria-label={$_('alerts.list.toggle', { values: { name: alert.name } })}
-                    class="inline-flex items-center gap-2 text-xs font-medium text-fg-muted"
+                    disabled={!delivery.live}
+                    title={!delivery.live ? $_('alerts.list.reconnectToEnable') : undefined}
+                    class="inline-flex items-center gap-2 text-xs font-medium text-fg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                    data-testid="alert-toggle"
                   >
                     <span
-                      class="relative inline-flex h-5 w-9 shrink-0 rounded-full border transition-colors {alert.enabled
+                      class="relative inline-flex h-5 w-9 shrink-0 rounded-full border transition-colors {alert.enabled &&
+                      delivery.live
                         ? 'border-brand-500 bg-brand-500'
                         : 'border-white/10 bg-ink-600'}"
                     >
                       <span
-                        class="absolute top-0.5 h-3.5 w-3.5 rounded-full bg-snow shadow transition-all {alert.enabled
+                        class="absolute top-0.5 h-3.5 w-3.5 rounded-full bg-snow shadow transition-all {alert.enabled &&
+                        delivery.live
                           ? 'left-4.5'
                           : 'left-0.5'}"
                       ></span>
                     </span>
-                    {alert.enabled ? $_('alerts.list.enabled') : $_('alerts.list.disabled')}
+                    {statusText}
                   </button>
                 </form>
               {:else}
-                <span class="k-badge h-6 px-2 text-[11px] {alert.enabled ? 'k-badge-ok' : ''}">
-                  {alert.enabled ? $_('alerts.list.enabled') : $_('alerts.list.disabled')}
+                <span
+                  class="k-badge h-6 px-2 text-[11px] {paused
+                    ? 'k-badge-warn'
+                    : alert.enabled
+                      ? 'k-badge-ok'
+                      : ''}"
+                >
+                  {statusText}
                 </span>
+              {/if}
+              {#if !delivery.live}
+                <p
+                  class="mt-1.5 flex items-center gap-1 text-xs text-warn"
+                  data-testid="alert-disconnected"
+                >
+                  <Unplug class="h-3.5 w-3.5 shrink-0" />{disconnectedText(
+                    delivery.disconnectedTypes,
+                  )}
+                </p>
               {/if}
             </td>
             {#if !readonly && (data.canUpdate || data.canDelete)}

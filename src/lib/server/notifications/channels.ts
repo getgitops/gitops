@@ -291,9 +291,13 @@ export async function removeSlackWorkspace(
   const location: ChannelLocation = { scope: 'organization', organizationId, projectId: null };
   if (!(await canManageChannels(locals, location, 'delete'))) return forbidden;
   const removed = await slackAppService.removeWorkspace(organizationId, workspaceId);
-  return removed
-    ? { ok: true, status: 200, data: { id: workspaceId } }
-    : { ok: false, status: 404, error: 'Workspace not found' };
+  if (!removed) return { ok: false, status: 404, error: 'Workspace not found' };
+  // Slack disconnected from the organization: its Slack channels stop with it (alerts that only
+  // post there show as paused) and come back when Slack is installed again
+  if ((await slackAppService.workspacesOf(organizationId)).length === 0) {
+    await notificationChannelService.disableForIntegration(organizationId, 'slack');
+  }
+  return { ok: true, status: 200, data: { id: workspaceId } };
 }
 
 /** Where the callback sends the browser, and the error code to log when it failed. */
@@ -350,6 +354,7 @@ export async function completeSlackFlow(
       return { location: withStatus(result.returnTo, 'Forbidden'), error: 'Forbidden' };
     }
     await slackAppService.installWorkspace(result);
+    await notificationChannelService.restoreForIntegration(result.organizationId, 'slack');
     return { location: withStatus(result.returnTo, 'installed'), error: null };
   }
 

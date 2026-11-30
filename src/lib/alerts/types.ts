@@ -2,6 +2,7 @@
  * Data shapes of the alert pages, shared by the loaders (`#lib/server/alerts/page`) and the
  * components (`#lib/components/alerts`). Type-only: safe to import from the client.
  */
+import type { ChannelConnection } from '#lib/notifications/channel-connection';
 import type { EventDefinition, Operator } from '#lib/events/catalog';
 import type { ChannelsSectionData, NotificationSettingsPage } from '#lib/notifications/types';
 import type {
@@ -50,6 +51,8 @@ export type AlertChannelOption = {
   type: string;
   scope: 'organization' | 'project';
   enabled: boolean;
+  /** Whether it delivers now (`connected`) or why not. */
+  connection: ChannelConnection;
 };
 
 export type ExternalRecipientsEditorData = {
@@ -72,6 +75,9 @@ type Shared = {
   recipientUsers: AlertOption[];
   recipientRoles: AlertOption[];
   channels: AlertChannelOption[];
+  /** Channel types whose integration is off in the environment (Slack without its app): shown
+   * as disconnected even without channels. */
+  disconnectedTypes: string[];
   /** `false` when SMTP is not configured: alerts are saved but nothing is sent. */
   mailConfigured: boolean;
   external: ExternalRecipientsEditorData;

@@ -26,6 +26,7 @@
     Settings,
     ShieldAlert,
     User,
+    Unplug,
     Users,
     Webhook,
   } from '@lucide/svelte';
@@ -65,6 +66,7 @@
     mailConfigured: boolean;
     external: ExternalRecipientsEditorData;
     channels: AlertChannelOption[];
+    disconnectedTypes: string[];
     configPath?: string | null;
   };
 
@@ -200,10 +202,10 @@
       if (typeOn(type)) {
         draft.channelIds = draft.channelIds.filter((id) => !ids.includes(id));
       } else if (data.external.canManage) {
-        const enabled = channelsOf(type).filter((channel) => channel.enabled);
-        const picked = (enabled.length > 0 ? enabled : channelsOf(type)).map(
-          (channel) => channel.id,
-        );
+        // only connected channels: a disconnected one can't be added to an alert
+        const picked = channelsOf(type)
+          .filter((channel) => channel.connection === 'connected')
+          .map((channel) => channel.id);
         draft.channelIds = [...draft.channelIds, ...picked];
       }
     }
@@ -211,9 +213,19 @@
     delete errors.recipients;
   }
 
+  /** The type's integration is off, or it has channels and none of them is connected. */
+  function typeDisconnected(type: ChannelType) {
+    if (type === 'mail') return false;
+    const channels = channelsOf(type);
+    return (
+      data.disconnectedTypes.includes(type) ||
+      (channels.length > 0 && !channels.some((channel) => channel.connection === 'connected'))
+    );
+  }
+
   function toggleChannel(channel: AlertChannelOption) {
     const on = draft.channelIds.includes(channel.id);
-    if (!on && !data.external.canManage) return;
+    if (!on && (!data.external.canManage || channel.connection !== 'connected')) return;
     draft.channelIds = on
       ? draft.channelIds.filter((id) => id !== channel.id)
       : [...draft.channelIds, channel.id];
@@ -564,9 +576,11 @@
           <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {#each CHANNEL_TYPES as type (type)}
               {@const on = typeOn(type)}
+              {@const disconnected = typeDisconnected(type)}
               {@const configured = type === 'mail' || channelsOf(type).length > 0}
               {@const locked =
-                !on && (!configured || (type !== 'mail' && !data.external.canManage))}
+                !on &&
+                (!configured || disconnected || (type !== 'mail' && !data.external.canManage))}
               {@const Icon = channelIcons[type]}
               <div
                 class="relative flex flex-col rounded-xl border transition-colors {on
@@ -594,10 +608,31 @@
                   >
                   <span class="text-sm font-medium text-white">{typeMeta[type].label}</span>
                   <span class="text-xs text-fg-subtle">
-                    {configured ? typeMeta[type].description : $_('alerts.wizard.notConfigured')}
+                    {disconnected
+                      ? $_('alerts.wizard.disconnectedHelp', {
+                          values: { channel: typeMeta[type].label },
+                        })
+                      : configured
+                        ? typeMeta[type].description
+                        : $_('alerts.wizard.notConfigured')}
                   </span>
                 </button>
-                {#if configured}
+                {#if disconnected && !on}
+                  <span
+                    class="k-badge k-badge-warn absolute right-3 top-3 h-5 px-1.5 text-[10px]"
+                    data-testid="channel-type-disconnected"
+                    ><Unplug class="h-3 w-3" />{$_('alerts.wizard.disconnected')}</span
+                  >
+                  {#if data.configPath}
+                    <a
+                      href={data.configPath}
+                      class="k-btn k-btn-secondary k-btn-sm mx-3 mb-3"
+                      onclick={configure}
+                    >
+                      <Settings class="h-3.5 w-3.5" />{$_('alerts.wizard.reconnect')}
+                    </a>
+                  {/if}
+                {:else if configured}
                   <span
                     class="pointer-events-none absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-md border {on
                       ? 'border-brand-500 bg-brand-500 text-white'
@@ -711,7 +746,8 @@
                     type="checkbox"
                     class="k-checkbox"
                     checked={selected}
-                    disabled={!selected && !data.external.canManage}
+                    disabled={!selected &&
+                      (!data.external.canManage || channel.connection !== 'connected')}
                     onchange={() => toggleChannel(channel)}
                   />
                   {channel.name}
@@ -720,10 +756,8 @@
                       >{$_('alerts.editor.channelFromOrganization')}</span
                     >
                   {/if}
-                  {#if !channel.enabled}
-                    <span class="text-[11px] text-fg-subtle"
-                      >{$_('notifications.channels.disabled')}</span
-                    >
+                  {#if channel.connection !== 'connected'}
+                    <span class="text-[11px] text-warn">{$_('alerts.wizard.disconnected')}</span>
                   {/if}
                 </label>
               {/each}
