@@ -136,10 +136,13 @@ En `/org/<org>/settings/alerts/settings` se abre un modal (`AlertSettingsPanel`)
   → `unsubscribed` o `blocked`); template sin campos `sensitive` ni links.
 
 **Comando `/gitops`** (requiere `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` / `SLACK_SIGNING_SECRET`): 
-organización instala el app, guardando bot token en `slack_workspaces` (GitDB). Endpoints 
-`/api/slack/commands` y `/api/slack/interactions` verifican firma (5 min window) y actúan como el 
-usuario Slack vinculado. Flujos: (1) `/gitops login` → link firmado para vincular cuenta; (2) 
-`/gitops channel` → modal nombre/idioma → selector canales Slack. Rutas de Slack usan CSRF firmado.
+cada organización instala el app guardando su fila en `slack_workspaces` (GitDB): **un workspace 
+puede instalarse en varias organizaciones** (una fila por workspace+organización), compartiendo bot token 
+(re-encriptado en todas). Endpoints `/api/slack/commands` y `/api/slack/interactions` verifican 
+firma (5 min window) y actúan como el usuario Slack vinculado. Flujos: (1) `/gitops login` → link 
+firmado para vincular cuenta (usuario debe ver ≥1 org del workspace); (2) `/gitops channel` → 
+modal nombre/idioma/organización (picker si hay varias permitidas); (3) `/gitops status` → 
+cuenta y canales por cada org visible. Rutas de Slack usan CSRF firmado.
 
 Proyectos no tienen settings de notificación propios: muestran un "?" que dice dónde se gestionan, 
 y `/org/<org>/projects/<slug>/settings/alerts/settings` redirige a la organización (404 sin acceso).

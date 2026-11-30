@@ -1,6 +1,9 @@
 import type { ChannelLocale } from '#lib/server/infra/notifications/chat-types';
 
-/** A Slack workspace with the GitOps app installed, linked to one organization. */
+/**
+ * A Slack workspace with the GitOps app installed in one organization. The same workspace can be
+ * installed in several organizations: one row per (workspace, organization).
+ */
 export type SlackWorkspace = {
   id: string;
   teamId: string;

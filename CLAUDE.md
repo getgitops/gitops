@@ -418,8 +418,8 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
 - Slack (`#lib/server/infra/notifications/slack/`): Incoming Webhook, URL limited to
   `https://hooks.slack.com/services/` only (`SLACK_WEBHOOK_RULE`), unsigned. `buildSlackPayload()` turns
   the `ChannelMessage` into Block Kit in the channel's language only: header (alert name, `plain_text`), the
-  summary only when it differs from the event label, a fields section with `location`
-  (`Project`/`Organization`: name) and the date (`slackDate()`, `<!date^…>`, reader's time zone),
+  summary only when it differs from the event label, a fields section with the organization of a project
+  event (`organization`), `location` (`Project`/`Organization`: name) and the date (`slackDate()`, `<!date^…>`, reader's time zone),
   a divider and a `*Changes*` title (`labels.changes`), then one section per change (`*Label*` /
   `Before: …` / `New: …`, `labels.empty` for a `null` side,
   only the label when both are `null`), remaining field sections of 10, "View in GitOps" button,
@@ -448,22 +448,28 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   as **Desactivado**: GitOps admins see a link to `/gitops-settings/slack` to configure it, others
   see a note to ask an admin. An organization installs the app from its channels page (`installSlack`
   action, OAuth with only `commands`, flow `kind: 'install'`): `slack_workspaces` (GitDB) keeps one
-  row per Slack team, linked to that organization (another organization gets `slack_workspace_taken`),
-  with the bot token encrypted (`ChannelCipher` purpose `slack-bot-token`; only used to open forms,
-  `views.open`). `/api/slack/commands` and `/api/slack/interactions` have no session or API key: they
+  row per (Slack team, organization): **several organizations can install the same workspace** 
+  (each keeps its own row: `teamId` + `organizationId` unique pair), and each one removes only its own row. 
+  The bot token is shared by every row of a team (a new install re-encrypts it in all of them), 
+  encrypted (`ChannelCipher` purpose `slack-bot-token`; only used to open forms, `views.open`). 
+  `/api/slack/commands` and `/api/slack/interactions` have no session or API key: they
   verify `X-Slack-Signature` (`verifySlackSignature`, 5 min window) on the raw body and act as the
   GitOps user linked to the Slack user (`authProviders` entry `slack` = `<team>:<user>`,
   `findByExternalIdentity`), refusing disabled users and checking `organization:notifications:create`
   every time. `/gitops login` answers with a signed 10-minute link to `/notifications/slack/link`
   (needs a session: `hooks.server.ts` remembers it in `gitops_return_to` and the password and Google
-  logins come back to it, `#lib/server/return-to`; the user must see the workspace's organization).
-  `/gitops channel` opens a modal (name, locale); its submission answers with a signed link to
-  `/notifications/slack/connect` (no session), which starts Slack's channel picker (flow `kind: 'command'`,
-  bound to the Slack team and user: the callback refuses another one with `slack_wrong_workspace`).
-  `/notifications/slack/callback` then accepts requests without a session (only `command` flows can
-  finish without one), creates the channel through `createChannel()` as the linked user (`runWithActor`),
-  posts a test message and ends on `/notifications/slack/done`. Replies use the workspace's locale
-  (picked at install).
+  logins come back to it, `#lib/server/return-to`; the user must belong to at least one organization 
+  of the workspace). `/gitops channel` opens a modal with name, locale and an organization picker 
+  (listing only the workspace's organizations where the account has `organization:notifications:create`); 
+  with one, it goes in `private_metadata` and skips the picker; checked again on submit. Its submission 
+  answers with a signed link to `/notifications/slack/connect` (no session), which starts Slack's 
+  channel picker (flow `kind: 'command'`, bound to the Slack team and user: the callback refuses 
+  another one with `slack_wrong_workspace`). `/notifications/slack/callback` then accepts requests 
+  without a session (only `command` flows can finish without one), creates the channel through 
+  `createChannel()` as the linked user (`runWithActor`), posts a test message and ends on 
+  `/notifications/slack/done`. `/gitops status` lists the linked account and, per each organization 
+  of the workspace the account can see, its Slack channels (unlinked users see nothing). Replies use 
+  the locale picked at the workspace's first install.
 - CSRF: SvelteKit's origin check is disabled in the framework (`csrf.trustedOrigins: ['*']`) and done
   by `csrfGuard` in `hooks.server.ts` with the same rule (`#lib/server/csrf`), because Slack posts
   forms without an `Origin` header. Only `CSRF_EXEMPT_PATHS` (the two signed Slack endpoints) skip it;
@@ -483,7 +489,8 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   `labels` carries the translated `Date`/`Changes`/`Before`/`New`/`empty`, and `text` only adds the summary
   when it differs from the event label, so nothing is said twice in two languages.
   `note` is the translated side note (test send, throttled count); the raw `suppressed` count is
-  still there. `occurredAt` and `location` are always present; `changes` only for update events;
+  still there. `occurredAt` and `location` are always present; `organization` is added when the location is a project 
+  (shows the organization name as an extra field for context); `changes` only for update events;
   `labels` only when any of `occurredAt`, `location` or `changes` is used by the transport.
 - Update events carry `changes?: FieldChange[]` (`{ field, before, after }`, plain text cut to 200
   chars by `fieldChange()` in `#lib/events/field-changes.ts`, `null` when empty or not shown):

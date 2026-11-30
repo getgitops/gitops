@@ -497,6 +497,7 @@ describe('alerts with notification channels', () => {
     it('says what changed instead of repeating the project, the date or the field names', () => {
       const message = buildAlertChannelMessage(projectUpdated());
       expect(message.location).toEqual({ label: 'Project', name: 'Mordor' });
+      expect(message.organization).toEqual({ label: 'Organization', name: 'Kettu' });
       expect(message.text).toBe('[GitOps] Proyecto actualizado');
       expect(message.labels).toEqual({
         date: 'Date',
@@ -511,6 +512,15 @@ describe('alerts with notification channels', () => {
         { label: 'Status', before: 'active', after: 'inactive' },
       ]);
       expect(message.fields).toEqual([]);
+    });
+
+    it('an organization event names the organization once, as its location', () => {
+      const message = buildAlertChannelMessage({
+        ...projectUpdated(),
+        where: { organization: 'Kettu', organizationSlug: 'kettu' },
+      });
+      expect(message.location).toEqual({ label: 'Organization', name: 'Kettu' });
+      expect(message).not.toHaveProperty('organization');
     });
 
     it('is written in the language it is asked for', () => {

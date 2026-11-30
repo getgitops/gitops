@@ -1939,6 +1939,7 @@
       "sendTestHelp": "Sends an example event to every destination of the alert: an email to the recipients that would get it (external ones only once confirmed) and a message to each selected channel.",
       "channelsHelp": "The email goes to the recipients above. You can also post the alert to chat channels or webhooks: one message per channel.",
       "noChannels": "There are no channels for this scope.",
+      "noOrganizations": "Your account cannot see any of the organizations connected to this workspace.",
       "channelsSettingsLink": "Configure channels",
       "channelFromOrganization": "(from the organization)",
       "channelsNotice": "A channel is read by people who may not be allowed to see this event. The message leaves out sensitive fields.",
@@ -2277,7 +2278,6 @@
       "slack_exchange_failed": "Slack did not complete the connection. Try again.",
       "slack_no_webhook": "Slack did not return a channel webhook: the Slack app needs the incoming-webhook scope.",
       "slack_wrong_workspace": "The connection was finished in another workspace or by another Slack user. Use the account that typed /gitops channel.",
-      "slack_workspace_taken": "This Slack workspace is already connected to another GitOps organization.",
       "type_disabled": "This channel type is disabled in this installation.",
       "project_channels_unsupported": "Channels are set up in the organization; project alerts use their organization's."
     },
@@ -2389,10 +2389,10 @@
     },
     "slackApp": {
       "notInstalled": "This Slack workspace is not connected to GitOps. An organization admin has to click *Install in Slack* in GitOps (Settings → Alerts → Settings → Channels).",
-      "help": "*GitOps commands*\n• `/gitops login`: link your Slack user to your GitOps account (once).\n• `/gitops channel`: connect a Slack channel to the organization's alerts.\n• `/gitops status`: linked organization, your account and the connected channels.",
+      "help": "*GitOps commands*\n• `/gitops login`: link your Slack user to your GitOps account (once).\n• `/gitops channel`: connect a Slack channel to the alerts of an organization.\n• `/gitops status`: your account and, for each connected organization you can see, its channels.",
       "notLinked": "Link your GitOps account first with `/gitops login`.",
       "disabled": "Your GitOps account is disabled.",
-      "forbidden": "Your GitOps account is not allowed to create channels in this organization.",
+      "forbidden": "Your GitOps account is not allowed to create channels in any organization connected to this workspace.",
       "failed": "GitOps could not complete the action ({code}).",
       "linkExpires": "This link is only for you and expires in 10 minutes.",
       "login": {
@@ -2417,6 +2417,10 @@
         "cancel": "Cancel",
         "close": "Close",
         "intro": "The channel is added to *{organization}*, where its alerts can use it.",
+        "introMany": "Pick the GitOps organization the channel is added to; its alerts can use it.",
+        "organization": "Organization",
+        "organizationPlaceholder": "Pick an organization",
+        "organizationRequired": "Pick one of the organizations in the list.",
         "name": "Name",
         "nameHint": "How the configuration shows in GitOps.",
         "namePlaceholder": "DevOps ES",
@@ -2435,7 +2439,7 @@
       "errors": {
         "invalid": "The link is invalid or has expired. Type /gitops login in Slack again.",
         "taken": "This Slack user is already linked to another GitOps account.",
-        "forbidden": "Your account does not belong to the organization of this Slack workspace.",
+        "forbidden": "Your account does not belong to any organization connected to this Slack workspace.",
         "not_installed": "The Slack workspace is no longer connected to GitOps."
       }
     },

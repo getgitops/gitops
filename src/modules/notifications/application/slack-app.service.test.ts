@@ -26,7 +26,18 @@ const INSTALL: SlackInstall = {
 
 type User = { id: string; username: string; disabled: boolean };
 
-function setup(options: { config?: SlackAppConfig | null; canCreate?: boolean } = {}) {
+const NAMES: Record<string, string> = {
+  'org-1': 'Acme Corp',
+  'org-2': 'Beta Corp',
+  'org-3': 'Gamma',
+};
+
+function setup(
+  options: {
+    config?: SlackAppConfig | null;
+    canCreate?: boolean | ((organizationId: string) => boolean);
+  } = {},
+) {
   const workspaces = new InMemorySlackWorkspaceRepository();
   const cipher = createChannelCipher(() => 'encryption-key');
   const identities = new Map<string, User>();
@@ -36,6 +47,8 @@ function setup(options: { config?: SlackAppConfig | null; canCreate?: boolean } 
   };
   const openView = vi.fn(async () => ({ ok: true as const }));
   const members = new Set(['user-1', 'admin-1']);
+  /** Members of other organizations than org-1 (org-1 uses `members`). */
+  const orgMembers = new Map<string, Set<string>>();
   const service = new SlackAppService({
     readConfig: () => (options.config === undefined ? CONFIG : options.config),
     workspaces,
@@ -55,15 +68,23 @@ function setup(options: { config?: SlackAppConfig | null; canCreate?: boolean } 
       },
     },
     access: {
-      canCreateChannels: async () => options.canCreate ?? true,
-      canViewOrganization: async (userId) => members.has(userId),
-      organizationName: async () => 'Acme Corp',
+      canCreateChannels: async (_userId, organizationId) =>
+        typeof options.canCreate === 'function'
+          ? options.canCreate(organizationId)
+          : (options.canCreate ?? true),
+      canViewOrganization: async (userId, organizationId) =>
+        (organizationId === 'org-1' ? members : orgMembers.get(organizationId))?.has(userId) ??
+        false,
+      organizationName: async (id) => NAMES[id] ?? null,
     },
     channels: {
-      listSlack: async () => [
-        { name: 'DevOps ES', enabled: true },
-        { name: '<!here>', enabled: false },
-      ],
+      listSlack: async (organizationId) =>
+        organizationId === 'org-1'
+          ? [
+              { name: 'DevOps ES', enabled: true },
+              { name: '<!here>', enabled: false },
+            ]
+          : [],
     },
     secret: () => 'token-secret',
     now: () => NOW,
@@ -88,16 +109,33 @@ function setup(options: { config?: SlackAppConfig | null; canCreate?: boolean } 
       result: await service.confirmLink(url.searchParams.get('token'), userId),
     };
   };
-  const submit = (name: string, locale = 'en', ids = { team: 'T1', user: 'U1' }) =>
+  /** Submits the channel form: `organization` is the picked one, or the form's single one. */
+  const submit = (
+    name: string,
+    locale = 'en',
+    organization: { picked?: string; only?: string } = { only: 'org-1' },
+  ) =>
     service.handleInteraction(
       {
         type: 'view_submission',
-        team: { id: ids.team },
-        user: { id: ids.user },
+        team: { id: 'T1' },
+        user: { id: 'U1' },
         view: {
           callback_id: 'gitops_channel',
+          private_metadata: organization.only ?? '',
           state: {
             values: {
+              ...('picked' in organization
+                ? {
+                    organization: {
+                      value: {
+                        selected_option: organization.picked
+                          ? { value: organization.picked }
+                          : null,
+                      },
+                    },
+                  }
+                : {}),
               name: { value: { type: 'plain_text_input', value: name } },
               locale: { value: { selected_option: { value: locale } } },
             },
@@ -106,7 +144,17 @@ function setup(options: { config?: SlackAppConfig | null; canCreate?: boolean } 
       },
       ORIGIN,
     );
-  return { service, workspaces, cipher, openView, command, link, submit, members };
+  return {
+    service,
+    workspaces,
+    cipher,
+    openView,
+    command,
+    link,
+    submit,
+    members,
+    orgMembers,
+  };
 }
 
 describe('SlackAppService', () => {
@@ -141,7 +189,7 @@ describe('SlackAppService', () => {
   describe('workspaces', () => {
     it('stores the workspace with its token encrypted and never shows it', async () => {
       const { service, workspaces, cipher } = setup();
-      expect(await service.installWorkspace(INSTALL)).toBe('installed');
+      await service.installWorkspace(INSTALL);
       const [stored] = [...workspaces.rows.values()];
       expect(stored.botToken).not.toContain('xoxb');
       expect(cipher.decrypt(stored.id, stored.botToken, 'slack-bot-token')).toBe('xoxb-secret');
@@ -150,24 +198,43 @@ describe('SlackAppService', () => {
       expect(view).not.toHaveProperty('botToken');
     });
 
-    it('reinstalls in place, but never moves a workspace to another organization', async () => {
+    it('reinstalls in place within the organization', async () => {
       const { service, workspaces } = setup();
       await service.installWorkspace(INSTALL);
-      expect(await service.installWorkspace({ ...INSTALL, teamName: 'Acme Inc' })).toBe(
-        'installed',
-      );
+      await service.installWorkspace({ ...INSTALL, teamName: 'Acme Inc' });
       expect(workspaces.rows.size).toBe(1);
       expect([...workspaces.rows.values()][0].teamName).toBe('Acme Inc');
-      expect(await service.installWorkspace({ ...INSTALL, organizationId: 'org-2' })).toBe('taken');
+    });
+
+    it('installs the same workspace in several organizations, sharing the newest bot token', async () => {
+      const { service, workspaces, cipher } = setup();
+      await service.installWorkspace(INSTALL);
+      await service.installWorkspace({
+        ...INSTALL,
+        organizationId: 'org-2',
+        userId: 'admin-2',
+        locale: 'en',
+        botToken: 'xoxb-new',
+      });
+      expect(workspaces.rows.size).toBe(2);
+      const [first] = await service.workspacesOf('org-1');
+      const [second] = await service.workspacesOf('org-2');
+      expect(first).toMatchObject({ teamId: 'T1', locale: 'es', installedByUserId: 'admin-1' });
+      expect(second).toMatchObject({ teamId: 'T1', locale: 'en', installedByUserId: 'admin-2' });
+      for (const row of workspaces.rows.values()) {
+        expect(cipher.decrypt(row.id, row.botToken, 'slack-bot-token')).toBe('xoxb-new');
+      }
     });
 
     it('removes a workspace of the organization only', async () => {
       const { service } = setup();
       await service.installWorkspace(INSTALL);
+      await service.installWorkspace({ ...INSTALL, organizationId: 'org-2' });
       const [view] = await service.workspacesOf('org-1');
       expect(await service.removeWorkspace('org-2', view.id)).toBe(false);
       expect(await service.removeWorkspace('org-1', view.id)).toBe(true);
       expect(await service.workspacesOf('org-1')).toEqual([]);
+      expect(await service.workspacesOf('org-2')).toHaveLength(1);
     });
   });
 
@@ -197,7 +264,15 @@ describe('SlackAppService', () => {
         slackUserId: 'U1',
         slackUserName: 'ana.slack',
       });
-      expect(request?.workspace.teamName).toBe('Acme');
+      expect(request).toMatchObject({ teamName: 'Acme', organizationIds: ['org-1'] });
+    });
+
+    it('login: an account of any organization of the workspace can link', async () => {
+      const { service, link, orgMembers } = setup();
+      await service.installWorkspace(INSTALL);
+      await service.installWorkspace({ ...INSTALL, organizationId: 'org-2' });
+      orgMembers.set('org-2', new Set(['user-2']));
+      expect((await link('user-2')).result).toBe('linked');
     });
 
     it('login: the link points at the link page of this origin', async () => {
@@ -244,6 +319,36 @@ describe('SlackAppService', () => {
       );
     });
 
+    it('channel: offers only the organizations where the account can create channels', async () => {
+      const { service, command, link, openView } = setup({
+        canCreate: (organizationId) => organizationId !== 'org-3',
+      });
+      for (const organizationId of ['org-1', 'org-2', 'org-3']) {
+        await service.installWorkspace({ ...INSTALL, organizationId });
+      }
+      await link();
+      expect(await command('channel')).toBeNull();
+      const view = (openView.mock.calls[0] as unknown[])[2] as any;
+      expect(view.private_metadata).toBeUndefined();
+      const picker = view.blocks.find((block: any) => block.block_id === 'organization');
+      expect(picker.element.options.map((option: any) => option.value)).toEqual(['org-1', 'org-2']);
+      expect(picker.element.options[1].text.text).toBe('Beta Corp');
+    });
+
+    it('channel: with one organization the form names it and carries it', async () => {
+      const { service, command, link, openView } = setup({
+        canCreate: (organizationId) => organizationId === 'org-2',
+      });
+      await service.installWorkspace(INSTALL);
+      await service.installWorkspace({ ...INSTALL, organizationId: 'org-2' });
+      await link();
+      await command('channel');
+      const view = (openView.mock.calls[0] as unknown[])[2] as any;
+      expect(view.private_metadata).toBe('org-2');
+      expect(view.blocks.some((block: any) => block.block_id === 'organization')).toBe(false);
+      expect(JSON.stringify(view.blocks[0])).toContain('Beta Corp');
+    });
+
     it('channel: needs notifications:create in the organization', async () => {
       const { service, command, link, openView } = setup({ canCreate: false });
       await service.installWorkspace(INSTALL);
@@ -252,7 +357,7 @@ describe('SlackAppService', () => {
       expect(openView).not.toHaveBeenCalled();
     });
 
-    it('status: the organization, the account and the Slack channels, escaped', async () => {
+    it('status: the account and the Slack channels of its organizations, escaped', async () => {
       const { service, command, link } = setup();
       await service.installWorkspace(INSTALL);
       await link();
@@ -262,6 +367,20 @@ describe('SlackAppService', () => {
       expect(text).toContain('DevOps ES');
       expect(text).toContain('&lt;!here&gt;');
       expect(text).not.toContain('<!here>');
+    });
+
+    it('status: never names organizations the account cannot see, nor any to unlinked users', async () => {
+      const { service, command, link } = setup();
+      await service.installWorkspace(INSTALL);
+      await service.installWorkspace({ ...INSTALL, organizationId: 'org-2' });
+      const unlinked = (await command('status')) as { text: string };
+      expect(unlinked.text).not.toContain('Acme Corp');
+      expect(unlinked.text).toContain('/gitops login');
+
+      await link();
+      const { text } = (await command('status')) as { text: string };
+      expect(text).toContain('Acme Corp');
+      expect(text).not.toContain('Beta Corp');
     });
   });
 
@@ -282,6 +401,34 @@ describe('SlackAppService', () => {
         slackUserId: 'U1',
         name: 'DevOps ES',
         locale: 'en',
+      });
+    });
+
+    it('uses the organization picked in the form, checked against the workspace', async () => {
+      const { service, link, submit } = setup({
+        canCreate: (organizationId) => organizationId !== 'org-3',
+      });
+      for (const organizationId of ['org-1', 'org-2', 'org-3']) {
+        await service.installWorkspace({ ...INSTALL, organizationId });
+      }
+      await link();
+      const reply = (await submit('Ops', 'es', { picked: 'org-2' })) as { view: any };
+      const url = new URL(reply.view.blocks[1].elements[0].url);
+      expect(service.readChannelRequest(url.searchParams.get('token'))).toMatchObject({
+        organizationId: 'org-2',
+      });
+      // nothing picked, not allowed there, or an organization of another workspace
+      expect(await submit('Ops', 'es', { picked: undefined })).toMatchObject({
+        errors: { organization: expect.any(String) },
+      });
+      expect(await submit('Ops', 'es', { picked: 'org-3' })).toMatchObject({
+        errors: { organization: expect.any(String) },
+      });
+      expect(await submit('Ops', 'es', { picked: 'org-9' })).toMatchObject({
+        errors: { organization: expect.any(String) },
+      });
+      expect(await submit('Ops', 'es', { only: 'org-9' })).toMatchObject({
+        response_action: 'errors',
       });
     });
 

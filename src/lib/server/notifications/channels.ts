@@ -349,12 +349,8 @@ export async function completeSlackFlow(
     if (!(await canManageChannels(locals, location, 'create'))) {
       return { location: withStatus(result.returnTo, 'Forbidden'), error: 'Forbidden' };
     }
-    const installed = await slackAppService.installWorkspace(result);
-    const status = installed === 'installed' ? 'installed' : 'slack_workspace_taken';
-    return {
-      location: withStatus(result.returnTo, status),
-      error: installed === 'installed' ? null : status,
-    };
+    await slackAppService.installWorkspace(result);
+    return { location: withStatus(result.returnTo, 'installed'), error: null };
   }
 
   if (result.kind === 'channel') {
