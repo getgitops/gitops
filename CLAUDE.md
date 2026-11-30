@@ -665,6 +665,11 @@ monitors, monitors/new, monitors/[id], monitors/[id]/edit}`, thin routes over
   roles are not migrated). `read` sees the tab and the feed data of the detail (404 for others);
   `update` edits the watchlist and runs "Sincronizar ahora". "Te afecta", the occurrences and the
   suggestions additionally need `organization:projects:read`.
+- Public API (`/api/cves/{watchlist,feed,[cve]}`, logic in `$lib/server/cve-feed/api.ts`, ADR 0005):
+  reads only `cveFeedQueryService` (GitDB, never a source). No `organization:cves:feed:read` or an
+  unknown organization is a 404; `affectsMe` (filter and field) needs `organization:projects:read`
+  too (the filter is a 403 without it, the field is omitted). With the feed off the feed and the
+  detail answer empty with `feedEnabled: false`; the watchlist is still read from GitDB.
 - Events `cve_feed.advisory.published|escalated|fix_available|affects_project` (alertable,
   `readPermission` `organization:cves:feed:read`): one per organization x CVE x change (x project
   for `affects_project`), the dedup state is written before publishing.
