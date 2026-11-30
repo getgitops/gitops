@@ -414,12 +414,13 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   - `integration_disabled`: its type is off in the environment (Slack without `SLACK_CLIENT_ID`/`SECRET`), or the
     organization disconnected it (e.g., last Slack workspace was removed)
   - `unavailable`: no transport registered
-  
+
   It is computed, never stored. When an organization removes its last Slack workspace (`removeSlackWorkspace()`),
   `disableForIntegration()` disables all enabled Slack channels with `disabledReason: 'integration'`; when Slack
   is installed again, `restoreForIntegration()` enables only those back (ones manually disabled or failed stay
   as they are). `deliver()` only sends to `connected` channels, the views (`toView()`, alert channel options)
   carry it, and the settings list badges `integration_disabled`.
+
 - Paused alerts and delivery status: `alertDelivery()` (`#lib/alerts/delivery.ts`, shared with the
   client) says whether an alert is `live`: it has email recipients or at least one connected
   channel. It computes `disconnectedTypes` (types of the alert's disconnected channels without repeats,
@@ -755,6 +756,12 @@ Unauthenticated public routes for external alert recipients: `/notifications/ver
 `/notifications/unsubscribe` accept POST requests with tokens (confirmations and unsubscribes).
 They are allowed without a session in `hooks.server.ts` and validate their tokens rather than
 checking permissions.
+
+Read API for discovery and Code Report (`GET /api/projects`, `/api/code-report/services[/id[/vulnerabilities]]`,
+logic in `#lib/server/code-report/api.ts`): permission-first through `callerCan` (sessions and keys). A project
+or service the caller cannot read is a 404; 403 only when the project is readable (`project:project:read` or a
+Code Report read) but the action (`reports:read`, `vulnerabilities:read`) is not. Lists use `limit`/`cursor`;
+CVE titles are cut to 300 characters and the SBOM or raw scanner output is never returned.
 
 `locals.user.role` is a session role object, not the string `admin`. Use `isAdmin()` or the `can*`
 helpers. Keep authorization tests beside changes to permission behavior.

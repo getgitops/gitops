@@ -36,3 +36,23 @@ test('a personal api key (not mcp) still has no permissions', async ({ request }
   });
   expect(response.status()).toBe(403);
 });
+
+test('an mcp key reads Code Report services and vulnerabilities', async ({ request }) => {
+  const services = await request.get(
+    `/api/code-report/services?projectId=${seed.primaryProjectId}`,
+    { headers: mcp },
+  );
+  expect(services.status()).toBe(200);
+  const vulnerabilities = await request.get(
+    `/api/code-report/services/${seed.seededServiceId}/vulnerabilities`,
+    { headers: mcp },
+  );
+  expect(vulnerabilities.status()).toBe(200);
+});
+
+test('an mcp key lists the primary project in /api/projects', async ({ request }) => {
+  const response = await request.get('/api/projects', { headers: mcp });
+  expect(response.status()).toBe(200);
+  const { items } = await response.json();
+  expect(items.map((project: { id: string }) => project.id)).toContain(seed.primaryProjectId);
+});
