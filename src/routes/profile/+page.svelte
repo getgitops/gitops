@@ -32,6 +32,8 @@
     lastUsedAt: string | null;
     createdAt: string;
     audience: 'api' | 'mcp';
+    oauthClientId?: string | null;
+    refreshExpiresAt?: string | null;
   };
 
   let {
@@ -387,22 +389,32 @@
             <div class="min-w-0">
               <p class="flex items-center gap-2 font-medium text-white">
                 <span class="truncate">{key.name}</span>
-                {#if key.audience === 'mcp'}<span class="k-badge">{$_('profile.mcpBadge')}</span
+                {#if key.oauthClientId}<span class="k-badge">{$_('profile.oauthBadge')}</span
+                  >{:else if key.audience === 'mcp'}<span class="k-badge"
+                    >{$_('profile.mcpBadge')}</span
                   >{/if}
               </p>
               <p class="mt-0.5 font-mono text-xs text-fg-subtle">
-                {key.keyPrefix}… · {$_('profile.expires')}
-                {formatDate(key.expiresAt)} · {$_('profile.lastUsed')}
-                {formatDate(key.lastUsedAt)}
+                {#if key.oauthClientId}
+                  {$_('profile.oauthConnectedUntil')}
+                  {formatDate(key.refreshExpiresAt ?? null)} · {$_('profile.lastUsed')}
+                  {formatDate(key.lastUsedAt)}
+                {:else}
+                  {key.keyPrefix}… · {$_('profile.expires')}
+                  {formatDate(key.expiresAt)} · {$_('profile.lastUsed')}
+                  {formatDate(key.lastUsedAt)}
+                {/if}
               </p>
             </div>
             <div class="flex items-center gap-1">
-              <form method="POST" action="?/regenerateApiKey" use:enhance>
-                <input type="hidden" name="keyId" value={key.id} />
-                <button class="k-btn k-btn-ghost k-btn-sm">
-                  <RefreshCw class="h-3.5 w-3.5" />{$_('profile.regenerate')}
-                </button>
-              </form>
+              {#if !key.oauthClientId}
+                <form method="POST" action="?/regenerateApiKey" use:enhance>
+                  <input type="hidden" name="keyId" value={key.id} />
+                  <button class="k-btn k-btn-ghost k-btn-sm">
+                    <RefreshCw class="h-3.5 w-3.5" />{$_('profile.regenerate')}
+                  </button>
+                </form>
+              {/if}
               <form method="POST" action="?/revokeApiKey" use:enhance>
                 <input type="hidden" name="keyId" value={key.id} />
                 <button class="k-btn k-btn-ghost k-btn-sm hover:text-red-400">

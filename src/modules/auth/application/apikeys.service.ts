@@ -20,6 +20,21 @@ function generateToken(): { token: string; keyPrefix: string; keyHash: string } 
   return { token, keyPrefix: token.slice(0, PREFIX_LENGTH), keyHash: hashApiKey(token) };
 }
 
+const REFRESH_PREFIX = 'gvr_';
+
+function generateRefreshToken(): { refreshToken: string; refreshHash: string } {
+  const refreshToken = `${REFRESH_PREFIX}${crypto.randomBytes(32).toString('hex')}`;
+  return { refreshToken, refreshHash: hashApiKey(refreshToken) };
+}
+
+export type OAuthKeyResult = {
+  /** Clear-text access token (`gvs_…`), only returned here. */
+  token: string;
+  /** Clear-text refresh token (`gvr_…`), only returned here. */
+  refreshToken: string;
+  key: ApiKeyView;
+};
+
 type RoleLookup = {
   findById(id: string): Promise<RoleDomain | null>;
 };
@@ -104,6 +119,7 @@ export class ApiKeysService {
       userId: key.userId,
       role: role ? (role.toJson() as SessionRole) : null,
       audience: key.audience,
+      oauth: Boolean(key.oauthClientId),
     };
   }
 
@@ -142,6 +158,93 @@ export class ApiKeysService {
       name: input.name,
       expiresAt: input.expiresAt,
     });
+  }
+
+  /**
+   * Creates the key behind an OAuth grant (ADR 0006): a personal `mcp` key with a short life and a
+   * refresh token (only its hash is stored). Goes through `persist`, so `api_key.created` is
+   * published like for any key.
+   */
+  async createOAuthApiKey(input: {
+    userId: string;
+    oauthClientId: string;
+    name: string;
+    expiresAt: string;
+    refreshExpiresAt: string;
+  }): Promise<OAuthKeyResult> {
+    const { refreshToken, refreshHash } = generateRefreshToken();
+    const { token, key } = await this.persist({
+      audience: 'mcp',
+      userId: input.userId,
+      projectId: null,
+      roleId: null,
+      createdByUserId: input.userId,
+      name: input.name,
+      expiresAt: input.expiresAt,
+      oauth: {
+        clientId: input.oauthClientId,
+        refreshHash,
+        refreshExpiresAt: input.refreshExpiresAt,
+      },
+    });
+    return { token, refreshToken, key };
+  }
+
+  /** The OAuth key a refresh token belongs to, whatever its state (revoked, expired…). */
+  async findOAuthKeyByRefreshToken(refreshToken: string): Promise<ApiKeyView | null> {
+    const normalized = refreshToken.trim();
+    if (!normalized.startsWith(REFRESH_PREFIX)) return null;
+    const key = await this.apiKeyRepository.findByRefreshHash(hashApiKey(normalized));
+    return key?.oauthClientId ? key : null;
+  }
+
+  /**
+   * Rotates both tokens of an OAuth key in a single write: the previous access and refresh tokens
+   * stop working at once. The sliding refresh window restarts.
+   */
+  async rotateOAuthKey(
+    existing: ApiKeyView,
+    input: { expiresAt: string; refreshExpiresAt: string },
+  ): Promise<OAuthKeyResult> {
+    if (!existing.oauthClientId) throw new Error('Not an OAuth key');
+    const { token, keyPrefix, keyHash } = generateToken();
+    const { refreshToken, refreshHash } = generateRefreshToken();
+
+    await this.apiKeyRepository.updateKeyMaterial(existing.id, {
+      keyPrefix,
+      keyHash,
+      expiresAt: input.expiresAt,
+      refreshHash,
+      refreshExpiresAt: input.refreshExpiresAt,
+    });
+
+    return {
+      token,
+      refreshToken,
+      key: {
+        ...existing,
+        keyPrefix: keyPrefix.slice(0, 6),
+        expiresAt: input.expiresAt,
+        refreshExpiresAt: input.refreshExpiresAt,
+        lastUsedAt: null,
+        revokedAt: null,
+      },
+    };
+  }
+
+  /**
+   * RFC 7009: revokes the OAuth key an access or refresh token belongs to. Unknown tokens, manual
+   * keys and keys already revoked are ignored, so the caller can always answer 200.
+   */
+  async revokeOAuthToken(token: string): Promise<void> {
+    const normalized = token.trim();
+    const key = normalized.startsWith(REFRESH_PREFIX)
+      ? await this.apiKeyRepository.findByRefreshHash(hashApiKey(normalized))
+      : await this.apiKeyRepository.findByHashAny(hashApiKey(normalized));
+    if (!key?.oauthClientId || key.revokedAt) return;
+
+    await this.apiKeyRepository.revokeAny(key.id);
+    await this.publishKeyEvent('api_key.revoked', key);
   }
 
   async revokeApiKey(userId: string, keyId: string): Promise<void> {
@@ -204,6 +307,11 @@ export class ApiKeysService {
       throw new Error('API key is revoked');
     }
 
+    // an OAuth key is renewed by its refresh token; its owner can only revoke it
+    if (existing.oauthClientId) {
+      throw new Error('OAuth keys cannot be regenerated');
+    }
+
     return this.rotate(existing);
   }
 
@@ -249,6 +357,7 @@ export class ApiKeysService {
     name: string;
     expiresAt: string | null;
     audience?: 'api' | 'mcp';
+    oauth?: { clientId: string; refreshHash: string; refreshExpiresAt: string };
   }): Promise<{ token: string; key: ApiKeyView }> {
     const name = input.name.trim();
     if (!name) {
@@ -273,6 +382,13 @@ export class ApiKeysService {
       keyHash,
       expiresAt: input.expiresAt,
       audience: input.audience ?? 'api',
+      ...(input.oauth
+        ? {
+            oauthClientId: input.oauth.clientId,
+            refreshHash: input.oauth.refreshHash,
+            refreshExpiresAt: input.oauth.refreshExpiresAt,
+          }
+        : {}),
     });
 
     await this.publishKeyEvent('api_key.created', {
@@ -297,6 +413,8 @@ export class ApiKeysService {
         lastUsedAt: null,
         revokedAt: null,
         audience: input.audience ?? 'api',
+        oauthClientId: input.oauth?.clientId ?? null,
+        refreshExpiresAt: input.oauth?.refreshExpiresAt ?? null,
         createdAt: new Date().toISOString(),
       },
     };

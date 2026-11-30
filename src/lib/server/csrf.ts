@@ -3,6 +3,8 @@
  * ['*']` in `vite.config.ts`) so a few routes can be exempt: Slack posts its commands and forms
  * as `application/x-www-form-urlencoded` without an `Origin` header, which SvelteKit would refuse
  * in production. Those routes authenticate every request with Slack's HMAC signature instead.
+ * The OAuth endpoints for MCP clients (ADR 0006) are exempt for the same reason: they are called
+ * by other servers, not by a browser form, use no cookies and authenticate by the protocol itself.
  */
 
 const FORM_CONTENT_TYPES = [
@@ -14,8 +16,19 @@ const FORM_CONTENT_TYPES = [
 ];
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-/** Routes that verify their own signed requests (`X-Slack-Signature`), and nothing else. */
-export const CSRF_EXEMPT_PATHS = new Set(['/api/slack/commands', '/api/slack/interactions']);
+/**
+ * Routes that verify their own requests, and nothing else: Slack's `X-Slack-Signature`, and the
+ * OAuth endpoints that read no cookie and are authenticated by PKCE (`/oauth/token`), the refresh
+ * token (`/oauth/token`, `/oauth/revoke`) or nothing sensitive at all (`/oauth/register`).
+ * `/oauth/authorize` is NOT exempt: its consent form uses the session cookie.
+ */
+export const CSRF_EXEMPT_PATHS = new Set([
+  '/api/slack/commands',
+  '/api/slack/interactions',
+  '/oauth/register',
+  '/oauth/token',
+  '/oauth/revoke',
+]);
 
 function isFormContentType(header: string | null): boolean {
   const type = header?.split(';', 1)[0].trim().toLowerCase() ?? '';

@@ -16,6 +16,9 @@ type ApiKeyRow = {
   revokedAt: string | null;
   rotatedAt?: string | null;
   audience?: string | null;
+  oauthClientId?: string | null;
+  refreshHash?: string | null;
+  refreshExpiresAt?: string | null;
   createdAt: string;
 };
 
@@ -79,6 +82,20 @@ export class ApiKeyRepository extends Repository {
     return this.toJSON(row);
   }
 
+  /** Any key (revoked or expired included) by the hash of its access token. */
+  async findByHashAny(keyHash: string): Promise<ApiKeyView | null> {
+    const result = await this.db.select().from(ApiKeyEntity).where({ keyHash }).limit(1);
+    const row = result.rows[0] as ApiKeyRow | undefined;
+    return row ? this.toJSON(row) : null;
+  }
+
+  /** The key a refresh token (by its hash) belongs to, whatever its state; the service decides. */
+  async findByRefreshHash(refreshHash: string): Promise<ApiKeyView | null> {
+    const result = await this.db.select().from(ApiKeyEntity).where({ refreshHash }).limit(1);
+    const row = result.rows[0] as ApiKeyRow | undefined;
+    return row ? this.toJSON(row) : null;
+  }
+
   async create(input: {
     id: string;
     userId: string | null;
@@ -90,6 +107,9 @@ export class ApiKeyRepository extends Repository {
     keyHash: string;
     expiresAt: string | null;
     audience?: 'api' | 'mcp';
+    oauthClientId?: string | null;
+    refreshHash?: string | null;
+    refreshExpiresAt?: string | null;
   }): Promise<void> {
     await this.db.insert(ApiKeyEntity).values({
       id: input.id,
@@ -102,6 +122,13 @@ export class ApiKeyRepository extends Repository {
       keyHash: input.keyHash,
       expiresAt: input.expiresAt,
       audience: input.audience ?? 'api',
+      ...(input.oauthClientId
+        ? {
+            oauthClientId: input.oauthClientId,
+            refreshHash: input.refreshHash ?? null,
+            refreshExpiresAt: input.refreshExpiresAt ?? null,
+          }
+        : {}),
       lastUsedAt: null,
       revokedAt: null,
       createdAt: new Date().toISOString(),
@@ -135,6 +162,9 @@ export class ApiKeyRepository extends Repository {
       keyPrefix: string;
       keyHash: string;
       expiresAt: string | null;
+      /** OAuth keys only: the new refresh token and its sliding expiry, in the same write. */
+      refreshHash?: string;
+      refreshExpiresAt?: string;
     },
   ): Promise<void> {
     await this.db
@@ -143,9 +173,14 @@ export class ApiKeyRepository extends Repository {
         keyPrefix: input.keyPrefix,
         keyHash: input.keyHash,
         expiresAt: input.expiresAt,
-        revokedAt: null,
+        // a manual regenerate revives the key; an OAuth rotation (refresh token) must never
+        // undo a revocation that landed after the caller checked it
+        ...(input.refreshHash ? {} : { revokedAt: null }),
         lastUsedAt: null,
         rotatedAt: new Date().toISOString(),
+        ...(input.refreshHash
+          ? { refreshHash: input.refreshHash, refreshExpiresAt: input.refreshExpiresAt ?? null }
+          : {}),
       })
       .where({ id: keyId });
   }
@@ -164,6 +199,8 @@ export class ApiKeyRepository extends Repository {
       revokedAt: row.revokedAt,
       rotatedAt: row.rotatedAt ?? null,
       audience: row.audience === 'mcp' ? 'mcp' : 'api',
+      oauthClientId: row.oauthClientId ?? null,
+      refreshExpiresAt: row.refreshExpiresAt ?? null,
       createdAt: row.createdAt,
     };
   }

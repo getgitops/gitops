@@ -758,6 +758,16 @@ to `mcp` keys twice: `hooks.server.ts` answers 403 on `/api/vault/**` and `canAp
 `*:vault:*` permission. Calls run as actor `mcp:<key name>` and are rate limited per key
 (`MCP_RATE_LIMIT_PER_MINUTE`, default 120; 429 + `Retry-After`). Always `await canApiKey()`.
 
+GitOps is also an OAuth 2.1 Authorization Server for the Claude.ai MCP connector (ADR 0006), only when
+`MCP_OAUTH_RESOURCES` lists the allowed MCP URLs (otherwise every endpoint is 404). `oauthService` in
+`#modules/auth` serves `/.well-known/oauth-authorization-server`, `/oauth/register` (dynamic public
+clients, `oauth_clients`), `/oauth/authorize` (consent page with session; the authorization code is a
+signed stateless token, single use per process), `/oauth/token` and `/oauth/revoke`. A token is a
+personal `audience: 'mcp'` API key with `oauthClientId`, 1 h life and a `gvr_` refresh token (sha256 in
+`refreshHash`, 30 days sliding, rotated on every use), so it goes through the normal Bearer path of
+`hooks.server.ts`. The four public endpoints read no cookie and are CSRF exempt; OAuth keys cannot be
+regenerated, only revoked from the profile. `GET /api/whoami` tells who a credential is.
+
 `organization:notifications:read` and `organization:notifications:update` gate external email
 recipients at the organization level; `project:notifications:update` lets project alerts add
 them. Existing roles are not migrated: enable them from the role editor.
