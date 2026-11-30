@@ -51,7 +51,7 @@ export async function POST({ request, locals }) {
     if (apiKey.projectId !== project.id) {
       return json({ error: 'Forbidden' }, { status: 403 });
     }
-    if (!cancanService.canApiKey(apiKey, 'project:vault:secrets:create', context)) {
+    if (!(await cancanService.canApiKey(apiKey, 'project:vault:secrets:create', context))) {
       return json({ error: 'Forbidden' }, { status: 403 });
     }
   } else if (
@@ -77,4 +77,3 @@ export async function POST({ request, locals }) {
     );
   }
 }
-

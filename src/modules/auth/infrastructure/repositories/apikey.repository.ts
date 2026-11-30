@@ -15,6 +15,7 @@ type ApiKeyRow = {
   lastUsedAt: string | null;
   revokedAt: string | null;
   rotatedAt?: string | null;
+  audience?: string | null;
   createdAt: string;
 };
 
@@ -88,6 +89,7 @@ export class ApiKeyRepository extends Repository {
     keyPrefix: string;
     keyHash: string;
     expiresAt: string | null;
+    audience?: 'api' | 'mcp';
   }): Promise<void> {
     await this.db.insert(ApiKeyEntity).values({
       id: input.id,
@@ -99,6 +101,7 @@ export class ApiKeyRepository extends Repository {
       keyPrefix: input.keyPrefix,
       keyHash: input.keyHash,
       expiresAt: input.expiresAt,
+      audience: input.audience ?? 'api',
       lastUsedAt: null,
       revokedAt: null,
       createdAt: new Date().toISOString(),
@@ -160,6 +163,7 @@ export class ApiKeyRepository extends Repository {
       lastUsedAt: row.lastUsedAt,
       revokedAt: row.revokedAt,
       rotatedAt: row.rotatedAt ?? null,
+      audience: row.audience === 'mcp' ? 'mcp' : 'api',
       createdAt: row.createdAt,
     };
   }

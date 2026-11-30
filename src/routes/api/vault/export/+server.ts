@@ -51,7 +51,7 @@ export async function GET({ url, locals }) {
     if (apiKey.projectId !== project.id) {
       return json({ error: 'Project mismatch' }, { status: 403 });
     }
-    if (!cancanService.canApiKey(apiKey, 'project:vault:secrets:export', context)) {
+    if (!(await cancanService.canApiKey(apiKey, 'project:vault:secrets:export', context))) {
       return json({ error: 'Permission denied' }, { status: 403 });
     }
   } else if (
