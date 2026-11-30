@@ -104,6 +104,7 @@ describe('alerts with notification channels', () => {
           type: channel.type,
           scope: channel.scope,
           enabled: channel.enabled,
+          connection: channels.service.connection(channel),
         })),
       deliver: (id, message, context) => channels.service.deliver(id, message, context),
     };
@@ -181,6 +182,58 @@ describe('alerts with notification channels', () => {
           )
         ).channelIds,
       ).toBe('unknown_channel');
+    });
+
+    describe('disconnected channels', () => {
+      const disable = (id: string) =>
+        channels.service.update(id, { enabled: false }).then(() => undefined);
+
+      it('can not be added to an alert', async () => {
+        await disable(orgChannel);
+        expect(
+          (
+            await validationErrors(
+              service.create(p1, input({ channelIds: [orgChannel] }), actor('admin')),
+            )
+          ).channelIds,
+        ).toBe('channel_disconnected');
+      });
+
+      it('pause an alert left without live destinations, which can not be switched on', async () => {
+        const alert = await service.create(
+          p1,
+          input({ recipients: {}, channelIds: [orgChannel] }),
+          actor('admin'),
+        );
+        await disable(orgChannel);
+        // still enabled (paused): edits that keep it so are fine
+        const renamed = await service.update(alert.id, { name: 'Renamed' }, actor('admin'));
+        expect(renamed.enabled).toBe(true);
+
+        await service.update(alert.id, { enabled: false }, actor('admin'));
+        expect(
+          (await validationErrors(service.update(alert.id, { enabled: true }, actor('admin'))))
+            .channelIds,
+        ).toBe('no_active_destination');
+
+        // the channel is back: the alert can be switched on again
+        await channels.service.update(orgChannel, { enabled: true });
+        await expect(
+          service.update(alert.id, { enabled: true }, actor('admin')),
+        ).resolves.toMatchObject({ enabled: true });
+      });
+
+      it('do not block an alert that still emails someone', async () => {
+        const alert = await service.create(
+          p1,
+          input({ channelIds: [orgChannel], enabled: false }),
+          actor('admin'),
+        );
+        await disable(orgChannel);
+        await expect(
+          service.update(alert.id, { enabled: true }, actor('admin')),
+        ).resolves.toMatchObject({ enabled: true });
+      });
     });
 
     it('drops deleted channels from the alerts of the organization', async () => {
@@ -308,6 +361,7 @@ describe('alerts with notification channels', () => {
             type: channel.type,
             scope: channel.scope,
             enabled: channel.enabled,
+            connection: mixed.service.connection(channel),
           })),
         deliver: (id, message, context) => mixed.service.deliver(id, message, context),
       };
@@ -497,6 +551,7 @@ describe('alerts with notification channels', () => {
     it('says what changed instead of repeating the project, the date or the field names', () => {
       const message = buildAlertChannelMessage(projectUpdated());
       expect(message.location).toEqual({ label: 'Project', name: 'Mordor' });
+      expect(message.organization).toEqual({ label: 'Organization', name: 'Kettu' });
       expect(message.text).toBe('[GitOps] Proyecto actualizado');
       expect(message.labels).toEqual({
         date: 'Date',
@@ -511,6 +566,15 @@ describe('alerts with notification channels', () => {
         { label: 'Status', before: 'active', after: 'inactive' },
       ]);
       expect(message.fields).toEqual([]);
+    });
+
+    it('an organization event names the organization once, as its location', () => {
+      const message = buildAlertChannelMessage({
+        ...projectUpdated(),
+        where: { organization: 'Kettu', organizationSlug: 'kettu' },
+      });
+      expect(message.location).toEqual({ label: 'Organization', name: 'Kettu' });
+      expect(message).not.toHaveProperty('organization');
     });
 
     it('is written in the language it is asked for', () => {

@@ -154,7 +154,7 @@
               <span class="k-badge h-5 px-2 text-[10px]" data-testid="channel-locale">
                 {$_(`notifications.channels.locales.${channel.locale}`)}
               </span>
-              {#if !channel.enabled}
+              {#if !channel.enabled && channel.connection !== 'integration_disabled'}
                 <span
                   class="k-badge h-5 px-2 text-[10px] {channel.disabledReason
                     ? 'k-badge-danger'
@@ -166,6 +166,14 @@
               {#if channel.signed}
                 <span class="k-badge h-5 gap-1 px-2 text-[10px]">
                   <KeyRound class="h-3 w-3" />{$_('notifications.channels.signed')}
+                </span>
+              {/if}
+              {#if channel.connection === 'integration_disabled'}
+                <span
+                  class="k-badge k-badge-warn h-5 px-2 text-[10px]"
+                  data-testid="channel-integration-disabled"
+                >
+                  {$_('notifications.channels.integrationDisabled')}
                 </span>
               {/if}
               {#if !channel.available}

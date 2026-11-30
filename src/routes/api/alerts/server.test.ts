@@ -75,6 +75,7 @@ vi.mock('#modules/alerts', async () => {
         type: channel.type,
         scope: channel.scope,
         enabled: channel.enabled,
+        connection: channels.service.connection(channel),
       })),
     deliver: (id: string, message: never, context?: Record<string, unknown>) =>
       channels.service.deliver(id, message, context),

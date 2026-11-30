@@ -7,7 +7,8 @@ import {
 import type { SlackWorkspace } from '../../domain/slack-workspace.domain';
 
 export interface SlackWorkspaceRepositoryPort {
-  findByTeamId(teamId: string): Promise<SlackWorkspace | null>;
+  /** Every organization the Slack workspace is installed in, oldest install first. */
+  listByTeamId(teamId: string): Promise<SlackWorkspace[]>;
   listByOrganization(organizationId: string): Promise<SlackWorkspace[]>;
   insert(workspace: SlackWorkspace): Promise<void>;
   update(
@@ -37,10 +38,14 @@ function toWorkspace(row: Record<string, any>): SlackWorkspace {
   };
 }
 
+function byCreation(rows: SlackWorkspace[]): SlackWorkspace[] {
+  return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+}
+
 export class SlackWorkspaceRepository extends Repository implements SlackWorkspaceRepositoryPort {
-  async findByTeamId(teamId: string) {
-    const result = await this.db.select().from(SlackWorkspaceEntity).where({ teamId }).limit(1);
-    return result.rows[0] ? toWorkspace(result.rows[0]) : null;
+  async listByTeamId(teamId: string) {
+    const result = await this.db.select().from(SlackWorkspaceEntity).where({ teamId });
+    return byCreation(result.rows.map(toWorkspace));
   }
 
   async listByOrganization(organizationId: string) {
@@ -68,9 +73,12 @@ export class SlackWorkspaceRepository extends Repository implements SlackWorkspa
 export class InMemorySlackWorkspaceRepository implements SlackWorkspaceRepositoryPort {
   rows = new Map<string, SlackWorkspace>();
 
-  async findByTeamId(teamId: string) {
-    const row = [...this.rows.values()].find((item) => item.teamId === teamId);
-    return row ? structuredClone(row) : null;
+  async listByTeamId(teamId: string) {
+    return byCreation(
+      [...this.rows.values()]
+        .filter((item) => item.teamId === teamId)
+        .map((item) => structuredClone(item)),
+    );
   }
 
   async listByOrganization(organizationId: string) {

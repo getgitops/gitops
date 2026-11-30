@@ -30,6 +30,8 @@ export type ChannelMessage = {
   fields: Array<{ label: string; value: string }>;
   occurredAt?: string;
   location?: { label: string; name: string };
+  /** The organization of a project `location` (an organization location needs no second line). */
+  organization?: { label: string; name: string };
   labels?: { date: string; changes: string; before: string; after: string; empty: string };
   changes?: Array<{ label: string; before: string | null; after: string | null }>;
   /** Absolute link to the resource in GitOps (`ORIGIN`), when there is one. */

@@ -374,24 +374,25 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   left without channels falls back to email). Project alert pages show a "?" hint instead of a
   settings button, and `/org/<org>/projects/<slug>/settings/alerts/settings` redirects to the
   organization's page (404 for who can't open it).
-  
+
   `type` is `webhook`, `slack` or `google-chat`; a type is available only once its transport is
   registered with `registerChatTransport()` (`#lib/server/infra/notifications/chat-notification.ts`)
   in the composition root (`$modules/notifications/index.ts`); today `webhook` and `slack` are, and
   tests use `FakeChatTransport`. `canCreateType` (service option) switches a built type off for new
   channels: Slack needs `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` (`slackConnectService.isConfigured()`),
-  otherwise it is refused (`type_disabled`) and left out of the new channel type picker; existing
-  Slack channels keep delivering. `availableTypes()` lists types that can be created (transport
+  otherwise it is refused (`type_disabled`) and left out of the new channel type picker, and the
+  existing Slack channels count as disconnected (`integration_disabled`) and deliver nothing until
+  the variables are back. `availableTypes()` lists types that can be created (transport
   registered and type enabled, organization-only), while `registeredTypes()` lists types with a
   transport. Providers with incoming webhooks on a fixed host (Slack, Google Chat) only write a
   formatter: `createFixedHostChatTransport({ rule, format })` (`chat-webhook.transport.ts`) does
   the URL rule, guarded fetch and `postJson`; `truncateText` (`chat-format.ts`) is shared for
-  provider length limits. 
-  
+  provider length limits.
+
   UI components (`#lib/components/notifications/`): `IntegrationsSection` (integration cards with
   status and install/setup links), `ChannelForm` (create/edit modal), `ChannelList` (list with
   actions), and `channel-ui.ts` (helpers for integration cards and error messages).
-  
+
   A `ChatTransport` implements `send()` and `validateDestination()` (sync or async), the anti-SSRF
   check run before saving and again before every send: `validateWebhookUrl()` for providers with a
   fixed host (https, no credentials, no IP literal, default port, allowed host and path),
@@ -403,7 +404,35 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   (`channel-cipher.ts`, AES-GCM bound to the channel id and the value's purpose) and only ever
   leaves the server masked (`https://hooks.slack.com/…/••••1a2b`); changing it means typing it
   again. `enabled` flag can disable delivery without deleting the channel; `disabledReason:
-  'failures'` means the platform disabled it after 20 consecutive failures.
+'failures'` means the platform disabled it after 20 consecutive failures.
+
+- Channel connection: `notificationChannelService.connection(channel)` (`ChannelConnection` in
+  `#lib/notifications/channel-connection.ts`) says whether a channel delivers now or why not:
+  - `connected`: deliverable
+  - `disabled`: manually disabled by a person
+  - `failures`: auto-disabled by the platform after 20 consecutive delivery failures
+  - `integration_disabled`: its type is off in the environment (Slack without `SLACK_CLIENT_ID`/`SECRET`), or the
+    organization disconnected it (e.g., last Slack workspace was removed)
+  - `unavailable`: no transport registered
+  
+  It is computed, never stored. When an organization removes its last Slack workspace (`removeSlackWorkspace()`),
+  `disableForIntegration()` disables all enabled Slack channels with `disabledReason: 'integration'`; when Slack
+  is installed again, `restoreForIntegration()` enables only those back (ones manually disabled or failed stay
+  as they are). `deliver()` only sends to `connected` channels, the views (`toView()`, alert channel options)
+  carry it, and the settings list badges `integration_disabled`.
+- Paused alerts and delivery status: `alertDelivery()` (`#lib/alerts/delivery.ts`, shared with the
+  client) says whether an alert is `live`: it has email recipients or at least one connected
+  channel. It computes `disconnectedTypes` (types of the alert's disconnected channels without repeats,
+  or `['unknown']` if none exist). Nothing is stored: an enabled alert that is not live shows as
+  **paused** ("Pausada") in the list with an Unplug icon and reason (e.g. "Slack desconectado"), and
+  resumes by itself when a channel is connected again or email recipients are added. `AlertService`
+  refuses to add a disconnected channel to a draft (`channel_disconnected`) and to create or switch on
+  an alert that is not live (`no_active_destination`); other edits of a paused alert (name, conditions,
+  recipients) are allowed. The alert list shows paused alerts with a warning badge, disables the toggle,
+  and shows the disconnected channel types. The wizard locks a channel type whose integration is off
+  (`disconnectedTypes` in the alert page data) or whose channels are all disconnected ("Desconectado" +
+  "Reconectar" link to settings), and both the wizard and the no-JS editor prevent a disconnected channel
+  from being ticked.
 - Channel language: `NotificationChannelEntity.locale` (`es` | `en`, rows without it read as `en`,
   `CHANNEL_LOCALES` in `chat-types.ts`), set in the channel forms and the API (`locale`, invalid →
   `invalid_locale`). The engine passes `deliver()` a builder `(locale) => ChannelMessage`
@@ -411,16 +440,16 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
 - Signed channels: webhook is a signed type. The service generates a signing secret on create
   (`whsec_` + 32 random bytes, encrypted in `signingSecret`) and returns it in clear **only once**
   from `createChannel()` or `POST /api/notification-channels/[id]/rotate-secret` (never readable
-  again). Rotation keeps the previous secret in `previousSigningSecret` for 24 h 
+  again). Rotation keeps the previous secret in `previousSigningSecret` for 24 h
   (`previousSecretExpiresAt`); both are handed to `send()` in `ChatNotification.signingSecrets`
   with a stable `deliveryId` per message so receivers can deduplicate retries. The signature is
   `X-GitOps-Signature: t=<unix>,v1=<hash>[,v1=<old-hash>]` using `HMAC-SHA256(secret, 
-  "<timestamp>.<raw body>")` on the JSON sent (not encoded).
+"<timestamp>.<raw body>")` on the JSON sent (not encoded).
 - Slack (`#lib/server/infra/notifications/slack/`): Incoming Webhook, URL limited to
   `https://hooks.slack.com/services/` only (`SLACK_WEBHOOK_RULE`), unsigned. `buildSlackPayload()` turns
   the `ChannelMessage` into Block Kit in the channel's language only: header (alert name, `plain_text`), the
-  summary only when it differs from the event label, a fields section with `location`
-  (`Project`/`Organization`: name) and the date (`slackDate()`, `<!date^…>`, reader's time zone),
+  summary only when it differs from the event label, a fields section with the organization of a project
+  event (`organization`), `location` (`Project`/`Organization`: name) and the date (`slackDate()`, `<!date^…>`, reader's time zone),
   a divider and a `*Changes*` title (`labels.changes`), then one section per change (`*Label*` /
   `Before: …` / `New: …`, `labels.empty` for a `null` side,
   only the label when both are `null`), remaining field sections of 10, "View in GitOps" button,
@@ -449,22 +478,28 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   as **Desactivado**: GitOps admins see a link to `/gitops-settings/slack` to configure it, others
   see a note to ask an admin. An organization installs the app from its channels page (`installSlack`
   action, OAuth with only `commands`, flow `kind: 'install'`): `slack_workspaces` (GitDB) keeps one
-  row per Slack team, linked to that organization (another organization gets `slack_workspace_taken`),
-  with the bot token encrypted (`ChannelCipher` purpose `slack-bot-token`; only used to open forms,
-  `views.open`). `/api/slack/commands` and `/api/slack/interactions` have no session or API key: they
+  row per (Slack team, organization): **several organizations can install the same workspace**
+  (each keeps its own row: `teamId` + `organizationId` unique pair), and each one removes only its own row.
+  The bot token is shared by every row of a team (a new install re-encrypts it in all of them),
+  encrypted (`ChannelCipher` purpose `slack-bot-token`; only used to open forms, `views.open`).
+  `/api/slack/commands` and `/api/slack/interactions` have no session or API key: they
   verify `X-Slack-Signature` (`verifySlackSignature`, 5 min window) on the raw body and act as the
   GitOps user linked to the Slack user (`authProviders` entry `slack` = `<team>:<user>`,
   `findByExternalIdentity`), refusing disabled users and checking `organization:notifications:create`
   every time. `/gitops login` answers with a signed 10-minute link to `/notifications/slack/link`
   (needs a session: `hooks.server.ts` remembers it in `gitops_return_to` and the password and Google
-  logins come back to it, `#lib/server/return-to`; the user must see the workspace's organization).
-  `/gitops channel` opens a modal (name, locale); its submission answers with a signed link to
-  `/notifications/slack/connect` (no session), which starts Slack's channel picker (flow `kind: 'command'`,
-  bound to the Slack team and user: the callback refuses another one with `slack_wrong_workspace`).
-  `/notifications/slack/callback` then accepts requests without a session (only `command` flows can
-  finish without one), creates the channel through `createChannel()` as the linked user (`runWithActor`),
-  posts a test message and ends on `/notifications/slack/done`. Replies use the workspace's locale
-  (picked at install).
+  logins come back to it, `#lib/server/return-to`; the user must belong to at least one organization
+  of the workspace). `/gitops channel` opens a modal with name, locale and an organization picker
+  (listing only the workspace's organizations where the account has `organization:notifications:create`);
+  with one, it goes in `private_metadata` and skips the picker; checked again on submit. Its submission
+  answers with a signed link to `/notifications/slack/connect` (no session), which starts Slack's
+  channel picker (flow `kind: 'command'`, bound to the Slack team and user: the callback refuses
+  another one with `slack_wrong_workspace`). `/notifications/slack/callback` then accepts requests
+  without a session (only `command` flows can finish without one), creates the channel through
+  `createChannel()` as the linked user (`runWithActor`), posts a test message and ends on
+  `/notifications/slack/done`. `/gitops status` lists the linked account and, per each organization
+  of the workspace the account can see, its Slack channels (unlinked users see nothing). Replies use
+  the locale picked at the workspace's first install.
 - CSRF: SvelteKit's origin check is disabled in the framework (`csrf.trustedOrigins: ['*']`) and done
   by `csrfGuard` in `hooks.server.ts` with the same rule (`#lib/server/csrf`), because Slack posts
   forms without an `Origin` header. Only `CSRF_EXEMPT_PATHS` (the two signed Slack endpoints) skip it;
@@ -472,19 +507,23 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
 
   Local development of Slack OAuth flows requires HTTPS (Slack refuses `http://` redirect URLs).
   Set `DEV_HTTPS=true` and create a self-signed certificate:
+
   ```bash
   mkdir -p .certs && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=localhost \
     -addext subjectAltName=DNS:localhost -keyout .certs/localhost-key.pem -out .certs/localhost.pem
   ```
+
   Then open `https://localhost:5173` and register `https://localhost:5173/notifications/slack/callback`
   in the test Slack app. See `.env.example` for details.
+
 - `ChannelMessage` (built by `buildAlertChannelMessage(input, locale)`): `fields` leave out what
   the message says elsewhere: `occurredAt`, `location` (project or organization, and any field with
   that name), and `changedFields` when `changes` (translated label + before/after) exists.
   `labels` carries the translated `Date`/`Changes`/`Before`/`New`/`empty`, and `text` only adds the summary
   when it differs from the event label, so nothing is said twice in two languages.
   `note` is the translated side note (test send, throttled count); the raw `suppressed` count is
-  still there. `occurredAt` and `location` are always present; `changes` only for update events;
+  still there. `occurredAt` and `location` are always present; `organization` is added when the location is a project
+  (shows the organization name as an extra field for context); `changes` only for update events;
   `labels` only when any of `occurredAt`, `location` or `changes` is used by the transport.
 - Update events carry `changes?: FieldChange[]` (`{ field, before, after }`, plain text cut to 200
   chars by `fieldChange()` in `#lib/events/field-changes.ts`, `null` when empty or not shown):
@@ -499,10 +538,10 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   `User-Agent: GitOps-Webhooks/1`. All webhooks are signed: `createChannel()` and `rotateChannelSecret()`
   return the secret in `signingSecret` once; the service encrypts it after and never shows it again.
   Receiver docs and the verification example are in `docs/webhooks/` (the example is unit-tested
-  and must stay identical in the README). `NOTIFICATIONS_WEBHOOK_ALLOW_HTTP` / 
+  and must stay identical in the README). `NOTIFICATIONS_WEBHOOK_ALLOW_HTTP` /
   `NOTIFICATIONS_WEBHOOK_ALLOW_PRIVATE_TARGETS` relax the rules for local development and e2e only.
 - Failure streaks: every definitive delivery failure of a real message (not tests, not
-  `unavailable` types) increments `consecutiveFailures` (one commit each per channel); a success 
+  `unavailable` types) increments `consecutiveFailures` (one commit each per channel); a success
   resets it. At 20 (`MAX_CONSECUTIVE_FAILURES`) the channel disables itself (`enabled: false`,
   `disabledReason: 'failures'`) and publishes `notifications.channel.disabled` (system actor,
   organization alertable event with `organization:notifications:read`, payload includes channel

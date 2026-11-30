@@ -213,8 +213,34 @@ describe('NotificationChannelService', () => {
     });
   });
 
+  describe('integration disconnected by the organization', () => {
+    it('disables its channels of that type and restores only those', async () => {
+      f = createChannelsFixture({ types: ['slack', 'webhook'] });
+      const slack = await create(orgLocation, { type: 'slack', name: 'a', destination: HOOK }, 'x');
+      const off = await create(orgLocation, { type: 'slack', name: 'b', destination: HOOK }, 'x');
+      const hook = await create(
+        orgLocation,
+        { type: 'webhook', name: 'c', destination: HOOK },
+        'x',
+      );
+      await f.service.update(off.id, { enabled: false });
+
+      await expect(f.service.disableForIntegration(ORG, 'slack')).resolves.toBe(1);
+      const disabled = await f.service.get(slack.id);
+      expect(disabled).toMatchObject({ enabled: false, disabledReason: 'integration' });
+      expect(f.service.connection(disabled)).toBe('integration_disabled');
+      await expect(f.service.deliver(slack.id, message)).resolves.toBe(false);
+      expect((await f.service.get(hook.id)).enabled).toBe(true);
+
+      await expect(f.service.restoreForIntegration(ORG, 'slack')).resolves.toBe(1);
+      expect(await f.service.get(slack.id)).toMatchObject({ enabled: true, disabledReason: null });
+      // disabled by a person: stays disabled
+      expect((await f.service.get(off.id)).enabled).toBe(false);
+    });
+  });
+
   describe('types that are switched off', () => {
-    it('neither offers nor creates them, while existing channels keep delivering', async () => {
+    it('neither offers nor creates them, and the existing ones stay disconnected meanwhile', async () => {
       let slackEnabled = true;
       const g = createChannelsFixture({
         types: ['slack', 'webhook'],
@@ -235,7 +261,29 @@ describe('NotificationChannelService', () => {
       expect(errors).toEqual({ type: 'type_disabled' });
 
       expect(g.service.toView(existing.channel).available).toBe(true);
+      expect(g.service.connection(existing.channel)).toBe('integration_disabled');
+      expect(g.service.toView(existing.channel).connection).toBe('integration_disabled');
+      await expect(g.service.deliver(existing.channel.id, message)).resolves.toBe(false);
+
+      // configured again: connected and delivering, nothing to re-enable by hand
+      slackEnabled = true;
+      expect(g.service.connection(existing.channel)).toBe('connected');
       await expect(g.service.deliver(existing.channel.id, message)).resolves.toBe(true);
+    });
+
+    it('tells why a channel is disconnected', async () => {
+      const channel = await create(
+        orgLocation,
+        { type: 'slack', name: 'ops', destination: HOOK },
+        'a',
+      );
+      expect(f.service.connection(channel)).toBe('connected');
+      expect(f.service.connection({ ...channel, enabled: false, disabledReason: null })).toBe(
+        'disabled',
+      );
+      expect(f.service.connection({ ...channel, enabled: false, disabledReason: 'failures' })).toBe(
+        'failures',
+      );
     });
   });
 

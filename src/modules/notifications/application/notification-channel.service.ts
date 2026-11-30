@@ -21,6 +21,7 @@ import {
   NotificationChannelNotFoundError,
   NotificationChannelValidationError,
   maskDestination,
+  type ChannelConnection,
   type ChannelLocation,
   type NotificationChannelView,
 } from '../domain/notification-channel.domain';
@@ -88,8 +89,9 @@ export type NotificationChannelServiceOptions = {
   /** How often a healthy channel records `lastDeliveryAt` (each record is a GitDB commit). */
   deliveryStampIntervalMs?: number;
   /**
-   * Whether channels of `type` can be created now, on top of having a transport: Slack needs its
-   * app configured (`SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`). Existing channels keep delivering.
+   * Whether the integration of `type` is on, on top of having a transport: Slack needs its app
+   * configured (`SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`). While it is off no channel of the type
+   * can be created and the existing ones count as disconnected: they deliver nothing.
    */
   canCreateType?: (type: ChatChannelType) => boolean;
   logger?: {
@@ -150,6 +152,19 @@ export class NotificationChannelService {
     return this.options.canCreateType?.(type) ?? true;
   }
 
+  /** Whether the channel delivers now, or why not (see `ChannelConnection`). */
+  connection(
+    channel: Pick<NotificationChannelDomain, 'type' | 'enabled' | 'disabledReason'>,
+  ): ChannelConnection {
+    if (!this.transports.get(channel.type)) return 'unavailable';
+    if (!this.creatable(channel.type)) return 'integration_disabled';
+    if (!channel.enabled) {
+      if (channel.disabledReason === 'integration') return 'integration_disabled';
+      return channel.disabledReason === 'failures' ? 'failures' : 'disabled';
+    }
+    return 'connected';
+  }
+
   async get(id: string): Promise<NotificationChannelDomain> {
     const channel = await this.repository.findById(id);
     if (!channel) throw new NotificationChannelNotFoundError(id);
@@ -191,6 +206,7 @@ export class NotificationChannelService {
     const transport = this.transports.get(channel.type);
     return {
       ...rest,
+      connection: this.connection(channel),
       destinationMasked,
       available: transport !== null,
       signed: transport?.signed === true || channel.signingSecret !== null,
@@ -277,6 +293,39 @@ export class NotificationChannelService {
     };
   }
 
+  /**
+   * The organization disconnected the integration of `type` (its last Slack workspace): its
+   * enabled channels of that type are disabled with reason `integration`. Returns how many.
+   */
+  async disableForIntegration(organizationId: string, type: ChatChannelType): Promise<number> {
+    const channels = (await this.repository.listByOrganization(organizationId)).filter(
+      (channel) => channel.type === type && channel.enabled,
+    );
+    for (const channel of channels) {
+      await this.repository.update(channel.id, { enabled: false, disabledReason: 'integration' });
+    }
+    return channels.length;
+  }
+
+  /**
+   * The integration of `type` is connected again: the channels `disableForIntegration()` turned
+   * off are enabled again (those disabled by a person or by failures stay as they are).
+   */
+  async restoreForIntegration(organizationId: string, type: ChatChannelType): Promise<number> {
+    const channels = (await this.repository.listByOrganization(organizationId)).filter(
+      (channel) =>
+        channel.type === type && !channel.enabled && channel.disabledReason === 'integration',
+    );
+    for (const channel of channels) {
+      await this.repository.update(channel.id, {
+        enabled: true,
+        disabledReason: null,
+        consecutiveFailures: 0,
+      });
+    }
+    return channels.length;
+  }
+
   /** Name, enabled and destination; the type can't change. An empty destination keeps it. */
   async update(id: string, input: ChannelInput): Promise<NotificationChannelDomain> {
     const channel = await this.get(id);
@@ -328,8 +377,9 @@ export class NotificationChannelService {
   }
 
   /**
-   * Queues `message` for the channel and resolves with whether it was delivered. Disabled,
-   * deleted, unavailable or invalid channels resolve `false` without sending; nothing throws.
+   * Queues `message` for the channel and resolves with whether it was delivered. Disconnected
+   * (disabled, integration off, no transport), deleted or invalid channels resolve `false` without
+   * sending; nothing throws.
    */
   async deliver(
     channelId: string,
@@ -337,7 +387,10 @@ export class NotificationChannelService {
     context: Record<string, unknown> = {},
   ): Promise<boolean> {
     const channel = await this.repository.findById(channelId).catch(() => null);
-    if (!channel || !channel.enabled) return false;
+    if (!channel) return false;
+    const connection = this.connection(channel);
+    // a type without transport goes on to `send()`, which records it as `unavailable`
+    if (connection !== 'connected' && connection !== 'unavailable') return false;
     return this.send(channel, message, context);
   }
 

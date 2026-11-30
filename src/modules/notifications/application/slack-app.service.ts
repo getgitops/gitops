@@ -56,6 +56,12 @@ export type SlackChannelRequest = {
 
 export type SlackLinkResult = 'linked' | 'taken' | 'invalid' | 'not_installed' | 'forbidden';
 
+/** A `/notifications/slack/link` request: the Slack user and the organizations of its workspace. */
+export type SlackLinkDetails = SlackLinkRequest & {
+  teamName: string;
+  organizationIds: string[];
+};
+
 type Dependencies = {
   readConfig: () => SlackAppConfig | null;
   workspaces: SlackWorkspaceRepositoryPort;
@@ -82,8 +88,10 @@ type Dependencies = {
 };
 
 /**
- * The GitOps Slack app: workspaces installed per organization, and the `/gitops` command that
- * links Slack users to their GitOps accounts and connects channels. A channel connected from Slack
+ * The GitOps Slack app: workspaces installed per organization (one Slack workspace can be installed
+ * in several organizations), and the `/gitops` command that links Slack users to their GitOps
+ * accounts and connects channels. A Slack user acts only in the organizations of the workspace that
+ * their linked GitOps account can reach. A channel connected from Slack
  * still goes through Slack's own channel picker (the only way to get its webhook): the form here
  * only names it, then hands a short-lived link to `/notifications/slack/connect`.
  */
@@ -110,11 +118,19 @@ export class SlackAppService {
 
   /**
    * Saves the workspace of an install for its organization (the caller checked the permission).
-   * A workspace belongs to one organization: installing it from another one is refused.
+   * Several organizations can install the same workspace; they share the app's bot token, so the
+   * new one (and the workspace name) is saved in every organization that has it.
    */
-  async installWorkspace(install: SlackInstall): Promise<'installed' | 'taken'> {
-    const existing = await this.deps.workspaces.findByTeamId(install.teamId);
-    if (existing && existing.organizationId !== install.organizationId) return 'taken';
+  async installWorkspace(install: SlackInstall): Promise<void> {
+    const installed = await this.deps.workspaces.listByTeamId(install.teamId);
+    for (const other of installed) {
+      if (other.organizationId === install.organizationId) continue;
+      await this.deps.workspaces.update(other.id, {
+        teamName: install.teamName,
+        botToken: this.deps.cipher.encrypt(other.id, install.botToken, BOT_TOKEN_PURPOSE),
+      });
+    }
+    const existing = installed.find((item) => item.organizationId === install.organizationId);
     if (existing) {
       await this.deps.workspaces.update(existing.id, {
         teamName: install.teamName,
@@ -122,7 +138,7 @@ export class SlackAppService {
         locale: install.locale,
         installedByUserId: install.userId,
       });
-      return 'installed';
+      return;
     }
     const id = crypto.randomUUID();
     const timestamp = new Date(this.now()).toISOString();
@@ -137,7 +153,6 @@ export class SlackAppService {
       createdAt: timestamp,
       updatedAt: timestamp,
     });
-    return 'installed';
   }
 
   async workspacesOf(organizationId: string): Promise<SlackWorkspaceView[]> {
@@ -147,8 +162,8 @@ export class SlackAppService {
   }
 
   /**
-   * Forgets a workspace of the organization: `/gitops` stops working there until it is installed
-   * again. Its channels keep their webhooks (remove the app in Slack to revoke them).
+   * Forgets a workspace of the organization: `/gitops` stops acting on it until it is installed
+   * again (other organizations with the same workspace keep it). Its channels keep their webhooks (remove the app in Slack to revoke them).
    */
   async removeWorkspace(organizationId: string, workspaceId: string): Promise<boolean> {
     const workspace = (await this.deps.workspaces.listByOrganization(organizationId)).find(
@@ -167,20 +182,20 @@ export class SlackAppService {
     const slackUserId = params.get('user_id') ?? '';
     const [action = ''] = (params.get('text') ?? '').trim().toLowerCase().split(/\s+/);
 
-    const workspace = teamId ? await this.deps.workspaces.findByTeamId(teamId) : null;
-    const t = translator(workspace?.locale ?? DEFAULT_CHANNEL_LOCALE);
-    if (!workspace) return ephemeral(t('notifications.slackApp.notInstalled'));
+    const installs = await this.installsOf(teamId);
+    const t = translator(replyLocale(installs));
+    if (!installs.length) return ephemeral(t('notifications.slackApp.notInstalled'));
 
     switch (action) {
       case 'login':
       case 'link':
-        return this.login(workspace, slackUserId, params.get('user_name'), origin, t);
+        return this.login(teamId, slackUserId, params.get('user_name'), origin, t);
       case 'channel':
       case 'canal':
-        return this.openChannelForm(workspace, slackUserId, params.get('trigger_id'), t);
+        return this.openChannelForm(installs, slackUserId, params.get('trigger_id'), t);
       case 'status':
       case 'estado':
-        return this.status(workspace, slackUserId, t);
+        return this.status(installs, slackUserId, t);
       default:
         return ephemeral(t('notifications.slackApp.help'));
     }
@@ -192,7 +207,11 @@ export class SlackAppService {
       type?: string;
       team?: { id?: string };
       user?: { id?: string };
-      view?: { callback_id?: string; state?: { values?: Record<string, any> } };
+      view?: {
+        callback_id?: string;
+        private_metadata?: string;
+        state?: { values?: Record<string, any> };
+      };
     };
     // link buttons also report their click: nothing to do but acknowledge it
     if (data?.type !== 'view_submission' || data.view?.callback_id !== CHANNEL_VIEW) return null;
@@ -200,9 +219,20 @@ export class SlackAppService {
     const teamId = data.team?.id ?? '';
     const slackUserId = data.user?.id ?? '';
     const values = data.view.state?.values ?? {};
-    const workspace = teamId ? await this.deps.workspaces.findByTeamId(teamId) : null;
-    const t = translator(workspace?.locale ?? DEFAULT_CHANNEL_LOCALE);
-    if (!workspace) return fieldError('name', t('notifications.slackApp.notInstalled'));
+    const installs = await this.installsOf(teamId);
+    const t = translator(replyLocale(installs));
+    if (!installs.length) return fieldError('name', t('notifications.slackApp.notInstalled'));
+
+    // the organization picked in the form, or the only one it offered
+    const organizationId = String(
+      values.organization?.value?.selected_option?.value ?? data.view.private_metadata ?? '',
+    );
+    const workspace = installs.find((item) => item.organizationId === organizationId);
+    if (!workspace) {
+      return values.organization
+        ? fieldError('organization', t('notifications.slackApp.channel.organizationRequired'))
+        : fieldError('name', t('notifications.slackApp.notInstalled'));
+    }
 
     const name = String(values.name?.value?.value ?? '').trim();
     const selected = values.locale?.value?.selected_option?.value;
@@ -216,7 +246,10 @@ export class SlackAppService {
     const user = await this.linkedUser(teamId, slackUserId);
     if (!user || user.disabled) return fieldError('name', t('notifications.slackApp.notLinked'));
     if (!(await this.deps.access.canCreateChannels(user.id, workspace.organizationId))) {
-      return fieldError('name', t('notifications.slackApp.forbidden'));
+      return fieldError(
+        values.organization ? 'organization' : 'name',
+        t('notifications.slackApp.forbidden'),
+      );
     }
 
     const token = signToken(
@@ -265,10 +298,11 @@ export class SlackAppService {
 
   // --- linking accounts -------------------------------------------------------------------
 
-  /** The Slack user behind a `/notifications/slack/link` token, with its workspace, or `null`. */
-  async readLinkRequest(
-    token: string | null,
-  ): Promise<(SlackLinkRequest & { workspace: SlackWorkspaceView }) | null> {
+  /**
+   * The Slack user behind a `/notifications/slack/link` token, with the organizations its
+   * workspace is installed in, or `null`.
+   */
+  async readLinkRequest(token: string | null): Promise<SlackLinkDetails | null> {
     if (!token) return null;
     const data = verifySignedToken<SlackLinkRequest>(LINK_PURPOSE, token, {
       secret: this.deps.secret(),
@@ -277,24 +311,26 @@ export class SlackAppService {
     if (!data || typeof data.teamId !== 'string' || typeof data.slackUserId !== 'string') {
       return null;
     }
-    const workspace = await this.deps.workspaces.findByTeamId(data.teamId);
-    if (!workspace) return null;
+    const installs = await this.deps.workspaces.listByTeamId(data.teamId);
+    if (!installs.length) return null;
     return {
       teamId: data.teamId,
       slackUserId: data.slackUserId,
       slackUserName: typeof data.slackUserName === 'string' ? data.slackUserName : null,
-      workspace: toSlackWorkspaceView(workspace),
+      teamName: installs[installs.length - 1].teamName,
+      organizationIds: installs.map((item) => item.organizationId),
     };
   }
 
   /**
-   * Links the Slack user of `token` to the signed-in `userId`. The user must belong to the
-   * workspace's organization: a link never gives access to another organization.
+   * Links the Slack user of `token` to the signed-in `userId`. The user must belong to one of the
+   * organizations of the workspace. A link never gives access to anything: every command checks
+   * the account's permissions in the organization it acts on.
    */
   async confirmLink(token: string | null, userId: string): Promise<SlackLinkResult> {
     const request = await this.readLinkRequest(token);
     if (!request) return 'invalid';
-    if (!(await this.deps.access.canViewOrganization(userId, request.workspace.organizationId))) {
+    if (!(await this.visibleOrganizations(userId, request.organizationIds)).length) {
       return 'forbidden';
     }
     const result = await this.deps.identities.link(
@@ -307,12 +343,33 @@ export class SlackAppService {
 
   // --- commands ---------------------------------------------------------------------------
 
+  private installsOf(teamId: string): Promise<SlackWorkspace[]> {
+    return teamId ? this.deps.workspaces.listByTeamId(teamId) : Promise.resolve([]);
+  }
+
   private linkedUser(teamId: string, slackUserId: string) {
     return this.deps.identities.find(SLACK_IDENTITY_PROVIDER, slackIdentity(teamId, slackUserId));
   }
 
+  /** The organizations of `organizationIds` the user can see, in the same order. */
+  private async visibleOrganizations(userId: string, organizationIds: string[]) {
+    const visible = await Promise.all(
+      organizationIds.map((id) => this.deps.access.canViewOrganization(userId, id)),
+    );
+    return organizationIds.filter((_, index) => visible[index]);
+  }
+
+  private async organizationOptions(installs: SlackWorkspace[]) {
+    return Promise.all(
+      installs.map(async (item) => ({
+        id: item.organizationId,
+        name: (await this.deps.access.organizationName(item.organizationId)) ?? item.teamName,
+      })),
+    );
+  }
+
   private login(
-    workspace: SlackWorkspace,
+    teamId: string,
     slackUserId: string,
     slackUserName: string | null,
     origin: string,
@@ -320,7 +377,7 @@ export class SlackAppService {
   ): SlackReply {
     const token = signToken(
       LINK_PURPOSE,
-      { teamId: workspace.teamId, slackUserId, slackUserName },
+      { teamId, slackUserId, slackUserName },
       { secret: this.deps.secret(), ttlMs: SLACK_LINK_TTL_MS, now: this.now() },
     );
     const url = `${origin}${SLACK_LINK_PATH}?${new URLSearchParams({ token })}`;
@@ -346,67 +403,99 @@ export class SlackAppService {
     };
   }
 
+  /**
+   * Opens the channel form with the organizations of the workspace where the linked account can
+   * create channels: a picker when there are several, none when there is one.
+   */
   private async openChannelForm(
-    workspace: SlackWorkspace,
+    installs: SlackWorkspace[],
     slackUserId: string,
     triggerId: string | null,
     t: Translate,
   ): Promise<SlackReply | null> {
-    const user = await this.linkedUser(workspace.teamId, slackUserId);
+    const user = await this.linkedUser(installs[0].teamId, slackUserId);
     if (!user) return ephemeral(t('notifications.slackApp.notLinked'));
     if (user.disabled) return ephemeral(t('notifications.slackApp.disabled'));
-    if (!(await this.deps.access.canCreateChannels(user.id, workspace.organizationId))) {
-      return ephemeral(t('notifications.slackApp.forbidden'));
-    }
+    const allowed = await Promise.all(
+      installs.map((item) => this.deps.access.canCreateChannels(user.id, item.organizationId)),
+    );
+    const targets = installs.filter((_, index) => allowed[index]);
+    if (!targets.length) return ephemeral(t('notifications.slackApp.forbidden'));
     if (!triggerId) return ephemeral(t('notifications.slackApp.failed', { code: 'no_trigger' }));
 
-    const organization =
-      (await this.deps.access.organizationName(workspace.organizationId)) ?? workspace.teamName;
+    // every install of the workspace holds the same bot token; the newest one is the freshest
+    const newest = [...installs].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
     let botToken: string;
     try {
-      botToken = this.deps.cipher.decrypt(workspace.id, workspace.botToken, BOT_TOKEN_PURPOSE);
+      botToken = this.deps.cipher.decrypt(newest.id, newest.botToken, BOT_TOKEN_PURPOSE);
     } catch {
       return ephemeral(t('notifications.slackApp.failed', { code: 'token' }));
     }
     const opened = await this.deps.api.openView(
       botToken,
       triggerId,
-      channelFormView(t, organization, workspace.locale),
+      channelFormView(
+        t,
+        (await this.organizationOptions(targets)).sort((a, b) => a.name.localeCompare(b.name)),
+        replyLocale(targets),
+      ),
     );
     return opened.ok ? null : ephemeral(t('notifications.slackApp.failed', { code: opened.error }));
   }
 
+  /**
+   * The account and, for each organization of the workspace it can see, its Slack channels. An
+   * unlinked Slack user learns nothing about the organizations.
+   */
   private async status(
-    workspace: SlackWorkspace,
+    installs: SlackWorkspace[],
     slackUserId: string,
     t: Translate,
   ): Promise<SlackReply> {
-    const [user, organization, channels] = await Promise.all([
-      this.linkedUser(workspace.teamId, slackUserId),
-      this.deps.access.organizationName(workspace.organizationId),
-      this.deps.channels.listSlack(workspace.organizationId),
-    ]);
-    const lines = [
-      t('notifications.slackApp.status.organization', {
-        organization: escapeSlack(organization ?? workspace.organizationId),
+    const user = await this.linkedUser(installs[0].teamId, slackUserId);
+    if (!user) return ephemeral(t('notifications.slackApp.status.notLinked'));
+    const visible = new Set(
+      await this.visibleOrganizations(
+        user.id,
+        installs.map((item) => item.organizationId),
+      ),
+    );
+    const organizations = await Promise.all(
+      (
+        await this.organizationOptions(installs.filter((item) => visible.has(item.organizationId)))
+      ).map(async (organization) => {
+        const channels = await this.deps.channels.listSlack(organization.id);
+        return [
+          t('notifications.slackApp.status.organization', {
+            organization: escapeSlack(organization.name),
+          }),
+          channels.length
+            ? t('notifications.slackApp.status.channels', {
+                channels: channels
+                  .map((channel) =>
+                    channel.enabled
+                      ? escapeSlack(channel.name)
+                      : `${escapeSlack(channel.name)} (${t('notifications.slackApp.status.disabled')})`,
+                  )
+                  .join(', '),
+              })
+            : t('notifications.slackApp.status.noChannels'),
+        ].join('\n');
       }),
-      user
-        ? t('notifications.slackApp.status.linked', { username: escapeSlack(user.username) })
-        : t('notifications.slackApp.status.notLinked'),
-      channels.length
-        ? t('notifications.slackApp.status.channels', {
-            channels: channels
-              .map((channel) =>
-                channel.enabled
-                  ? escapeSlack(channel.name)
-                  : `${escapeSlack(channel.name)} (${t('notifications.slackApp.status.disabled')})`,
-              )
-              .join(', '),
-          })
-        : t('notifications.slackApp.status.noChannels'),
+    );
+    const lines = [
+      t('notifications.slackApp.status.linked', { username: escapeSlack(user.username) }),
+      ...(organizations.length
+        ? organizations
+        : [t('notifications.slackApp.status.noOrganizations')]),
     ];
-    return ephemeral(lines.join('\n'));
+    return ephemeral(lines.join('\n\n'));
   }
+}
+
+/** Replies before anyone is known use the language picked at the first install of the workspace. */
+function replyLocale(installs: SlackWorkspace[]): ChannelLocale {
+  return installs[0]?.locale ?? DEFAULT_CHANNEL_LOCALE;
 }
 
 // --- Block Kit ------------------------------------------------------------------------------
@@ -441,21 +530,58 @@ function title(text: string) {
   return plain(text.length > 24 ? `${text.slice(0, 23)}…` : text);
 }
 
-function channelFormView(t: Translate, organization: string, locale: ChannelLocale) {
+/** Slack caps option texts at 75 characters. */
+function optionText(text: string) {
+  return plain(text.length > 75 ? `${text.slice(0, 74)}…` : text);
+}
+
+/**
+ * The channel form. With one organization it is named in the intro and travels in
+ * `private_metadata`; with several the user picks it (checked again on submit either way).
+ */
+function channelFormView(
+  t: Translate,
+  organizations: { id: string; name: string }[],
+  locale: ChannelLocale,
+) {
   const option = (value: ChannelLocale) => ({
     text: plain(t(`notifications.slackApp.locale.${value}`)),
     value,
   });
+  const [only] = organizations;
+  const target =
+    organizations.length === 1
+      ? [
+          section(
+            t('notifications.slackApp.channel.intro', { organization: escapeSlack(only.name) }),
+          ),
+        ]
+      : [
+          section(t('notifications.slackApp.channel.introMany')),
+          {
+            type: 'input',
+            block_id: 'organization',
+            label: plain(t('notifications.slackApp.channel.organization')),
+            element: {
+              type: 'static_select',
+              action_id: 'value',
+              placeholder: plain(t('notifications.slackApp.channel.organizationPlaceholder')),
+              options: organizations.slice(0, 100).map((organization) => ({
+                text: optionText(organization.name),
+                value: organization.id,
+              })),
+            },
+          },
+        ];
   return {
     type: 'modal',
     callback_id: CHANNEL_VIEW,
+    ...(organizations.length === 1 ? { private_metadata: only.id } : {}),
     title: title(t('notifications.slackApp.channel.title')),
     submit: plain(t('notifications.slackApp.channel.next')),
     close: plain(t('notifications.slackApp.channel.cancel')),
     blocks: [
-      section(
-        t('notifications.slackApp.channel.intro', { organization: escapeSlack(organization) }),
-      ),
+      ...target,
       {
         type: 'input',
         block_id: 'name',

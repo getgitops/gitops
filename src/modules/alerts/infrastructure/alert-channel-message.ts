@@ -41,6 +41,10 @@ export function buildAlertChannelMessage(
     : where.organization
       ? { label: t('alerts.email.organization'), name: where.organization }
       : undefined;
+  const organization =
+    where.project && where.organization
+      ? { label: t('alerts.email.organization'), name: where.organization }
+      : undefined;
   const changes = describeChanges(input, t);
 
   const fields = describeEventFields(event, definition, input.names, { omitSensitive: true })
@@ -49,7 +53,7 @@ export function buildAlertChannelMessage(
       label: t(field.label),
       value: fieldText(field, t),
     }))
-    .filter((field) => !location || field.value !== location.name);
+    .filter((field) => field.value !== location?.name && field.value !== organization?.name);
 
   const headline =
     summary !== eventLabel
@@ -64,6 +68,7 @@ export function buildAlertChannelMessage(
     fields,
     occurredAt: event.occurredAt,
     ...(location ? { location } : {}),
+    ...(organization ? { organization } : {}),
     labels: {
       date: t('alerts.email.occurredAt'),
       changes: t('alerts.channel.changes'),
