@@ -101,6 +101,7 @@ para obtener flags de lectura de alto nivel que se filtran en AppSidebar según 
 Roles por defecto en `src/modules/auth/domain/role-permissions.data.ts`. Los permisos incluyen scope
 como prefijo (ej: `organization:projects:read`, `project:vault:secrets:all`) y se almacenan verbatim sin
 transformaciones. Recursos de módulos tienen sub-permisos granulares (ej: `project:vault:secrets:read`, `project:vault:environments:read`):
+
 - **GitOps Admin** (`cluster-admin`) — vault, openreport, stateiac (todos)
 - **GitOps User** (`cluster-user`) — rol base sin permisos propios para acceso a nivel sistema
 - **Organization Admin** — todos los permisos de org (proyectos, usuarios, roles, configuración global, backups, server-access-keys, audit)
@@ -119,29 +120,51 @@ tambien usuarios con acceso solo a proyectos bajo la organización (ven el overv
 **Alertas, destinatarios externos y canales de notificación:** `organization:alerts:read|update` y
 `project:alerts:read|update` gestionan alertas por eventos; `organization:notifications:read|update`
 gestionan destinatarios externos y canales. El módulo `$modules/notifications` maneja dominios permitidos,
-canales de notificación (webhook, Slack, Google Chat), verificación y desuscripción. 
+canales de notificación (webhook, Slack, Google Chat), verificación y desuscripción.
+
+**Conexión de canales:** `ChannelConnection` (`#lib/notifications/channel-connection.ts`) describe si un
+canal entrega ahora o por qué no:
+- `connected`: entregable
+- `disabled`: deshabilitado manualmente
+- `failures`: auto-deshabilitado tras 20 fallos consecutivos
+- `integration_disabled`: su tipo está apagado en el entorno (Slack sin `SLACK_CLIENT_ID`/`SECRET`), o la
+  organización lo desconectó (ej: último workspace de Slack removido)
+- `unavailable`: sin transport
+
+Cuando se remueve el último workspace de Slack, `disableForIntegration()` deshabilita todos los canales Slack
+habilitados con `disabledReason: 'integration'`; al reinstalar Slack, `restoreForIntegration()` re-habilita solo
+esos (manuales o fallos quedan como estaban).
+
+**Alertas pausadas:** `alertDelivery()` (`#lib/alerts/delivery.ts`, compartido cliente/servidor) dice si una
+alerta es `live` (tiene recipients de email o ≥1 canal conectado) o `paused` (solo canales desconectados):
+muestra como pausada en lista con icono Unplug y razón (ej "Slack desconectado"), se edita pero no se activa sin
+destinos activos, resume automáticamente cuando un canal se conecta. `AlertService` rechaza añadir canal
+desconectado (`channel_disconnected`) y crear/activar alerta sin destinos activos (`no_active_destination`).
 
 En `/org/<org>/settings/alerts/settings` se abre un modal (`AlertSettingsPanel`) con tres tabs
 (**Integraciones** / **Canales** / **Email externo**):
 
-- **Integraciones:** Muestra estado de Slack: `available` si está configurado (`SLACK_CLIENT_ID` / 
-  `SLACK_CLIENT_SECRET`), `disabled` si falta alguno o `SLACK_SIGNING_SECRET`. El comando `/gitops` 
+- **Integraciones:** Muestra estado de Slack: `available` si está configurado (`SLACK_CLIENT_ID` /
+  `SLACK_CLIENT_SECRET`), `disabled` si falta alguno o `SLACK_SIGNING_SECRET`. El comando `/gitops`
   se instala solo si ambos están configurados. Google Chat es `coming_soon`.
-- **Canales:** Organizaciones crean canales (`NotificationChannelEntity` en GitDB) aquí; proyectos 
-  usan los canales de su organización (#119). Webhook se firma con `whsec_…` (mostrado una sola 
-  vez), resuelve DNS rechazando IPs privadas, 20 fallos = auto-deshabilita. Slack: Incoming Webhook, 
-  Block Kit, URL `https://hooks.slack.com/services/…` solo. **Add to Slack** cuando credenciales 
-  están configuradas.
-- **Email externo:** Dominios permitidos y gestión de destinatarios externos (`pending` → `verified` 
+- **Canales:** Organizaciones crean canales (`NotificationChannelEntity` en GitDB) aquí; proyectos
+  usan los canales de su organización (#119). Webhook se firma con `whsec_…` (mostrado una sola
+  vez), resuelve DNS rechazando IPs privadas, 20 fallos = auto-deshabilita. Slack: Incoming Webhook,
+  Block Kit, URL `https://hooks.slack.com/services/…` solo. **Add to Slack** cuando credenciales
+  están configuradas. Los canales muestran badge de `integration_disabled` si su tipo está apagado.
+- **Email externo:** Dominios permitidos y gestión de destinatarios externos (`pending` → `verified`
   → `unsubscribed` o `blocked`); template sin campos `sensitive` ni links.
 
-**Comando `/gitops`** (requiere `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` / `SLACK_SIGNING_SECRET`): 
-organización instala el app, guardando bot token en `slack_workspaces` (GitDB). Endpoints 
-`/api/slack/commands` y `/api/slack/interactions` verifican firma (5 min window) y actúan como el 
-usuario Slack vinculado. Flujos: (1) `/gitops login` → link firmado para vincular cuenta; (2) 
-`/gitops channel` → modal nombre/idioma → selector canales Slack. Rutas de Slack usan CSRF firmado.
+**Comando `/gitops`** (requiere `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` / `SLACK_SIGNING_SECRET`):
+cada organización instala el app guardando su fila en `slack_workspaces` (GitDB): **un workspace
+puede instalarse en varias organizaciones** (una fila por workspace+organización), compartiendo bot token
+(re-encriptado en todas). Endpoints `/api/slack/commands` y `/api/slack/interactions` verifican
+firma (5 min window) y actúan como el usuario Slack vinculado. Flujos: (1) `/gitops login` → link
+firmado para vincular cuenta (usuario debe ver ≥1 org del workspace); (2) `/gitops channel` →
+modal nombre/idioma/organización (picker si hay varias permitidas); (3) `/gitops status` →
+cuenta y canales por cada org visible. Rutas de Slack usan CSRF firmado.
 
-Proyectos no tienen settings de notificación propios: muestran un "?" que dice dónde se gestionan, 
+Proyectos no tienen settings de notificación propios: muestran un "?" que dice dónde se gestionan,
 y `/org/<org>/projects/<slug>/settings/alerts/settings` redirige a la organización (404 sin acceso).
 
 Desarrollo con HTTPS para Slack OAuth: `DEV_HTTPS=true` con certs en `.certs/`.

@@ -86,6 +86,12 @@ export function buildSlackPayload(message: ChannelMessage): SlackPayload {
 
   const date = message.occurredAt ? slackDate(message.occurredAt) : null;
   const whereAndWhen = [
+    message.organization
+      ? mrkdwn(
+          `*${inline(message.organization.label)}*\n${inline(message.organization.name)}`,
+          FIELD_TEXT_MAX,
+        )
+      : null,
     message.location
       ? mrkdwn(
           `*${inline(message.location.label)}*\n${inline(message.location.name)}`,

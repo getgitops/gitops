@@ -1,3 +1,4 @@
+import type { ChannelConnection } from '#lib/notifications/channel-connection';
 import type { ExternalRecipientView } from '#modules/notifications/domain/external-recipient.domain';
 
 /** Alert settings of an organization (allowed domains and external recipients), as the page and
@@ -36,6 +37,8 @@ export type ChannelView = {
   consecutiveFailures: number;
   /** `failures` when the platform disabled it. */
   disabledReason: string | null;
+  /** Whether it delivers now (`connected`) or why not. */
+  connection: ChannelConnection;
   /** Signs its deliveries (webhook): has a rotatable secret. */
   signed: boolean;
   /** End of a rotation's grace period, while the previous secret still signs. */

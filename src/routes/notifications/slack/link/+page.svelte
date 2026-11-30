@@ -51,6 +51,8 @@
         {$_('notifications.slackLink.confirm')}
       </button>
     </form>
+  {:else if data.link.state === 'forbidden'}
+    <AuthNotice tone="error">{$_('notifications.slackLink.errors.forbidden')}</AuthNotice>
   {:else}
     <AuthNotice tone="error">{$_('notifications.slackLink.errors.invalid')}</AuthNotice>
   {/if}

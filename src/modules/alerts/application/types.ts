@@ -1,4 +1,5 @@
 import type { FieldReference } from '#lib/events/catalog';
+import type { ChannelConnection } from '#lib/notifications/channel-connection';
 import type { PermissionGrant } from '#lib/permissions';
 import type { AlertLocation } from '../domain/alert.domain';
 
@@ -78,6 +79,8 @@ export type UsableChannel = {
   type: string;
   scope: 'organization' | 'project';
   enabled: boolean;
+  /** Whether it delivers now (`connected`) or why not (`ChannelConnection`). */
+  connection: ChannelConnection;
 };
 
 export interface NotificationChannelsPort {

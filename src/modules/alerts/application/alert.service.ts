@@ -1,3 +1,4 @@
+import { alertDelivery } from '#lib/alerts/delivery';
 import {
   getEventDefinition,
   isEventType,
@@ -130,7 +131,12 @@ export class AlertService {
     location: AlertLocation,
     input: AlertInput,
     actor: AlertActor,
-    previous: { emails?: readonly string[]; channelIds?: readonly string[] } = {},
+    previous: {
+      emails?: readonly string[];
+      channelIds?: readonly string[];
+      /** Stored state: an enabled alert left without live destinations stays (paused). */
+      enabled?: boolean;
+    } = {},
   ): Promise<AlertFields> {
     const errors: AlertValidationErrors = {};
     const references: ReferenceCache = new Map();
@@ -177,6 +183,15 @@ export class AlertService {
     const hasEmailRecipients =
       recipients.userIds.length + recipients.roleIds.length + recipients.emails.length > 0;
     if (errors.recipients === 'required' && channelIds.length > 0) delete errors.recipients;
+    // switching an alert on (or creating it) needs a destination that delivers now
+    if (
+      enabled &&
+      previous.enabled !== true &&
+      !Object.keys(errors).some((key) => key === 'channelIds' || key.startsWith('recipients')) &&
+      !alertDelivery({ recipients, channelIds }, selected).live
+    ) {
+      errors.channelIds = 'no_active_destination';
+    }
     const channels = [
       ...new Set<AlertChannel>([
         ...(hasEmailRecipients || channelIds.length === 0 ? (['mail'] as const) : []),
@@ -252,6 +267,7 @@ export class AlertService {
     const fields = await this.validate(current.location, merged, actor, {
       emails: current.recipients.emails,
       channelIds: current.channelIds,
+      enabled: current.enabled,
     });
     await this.repository.update(id, fields);
     this.onChange();
@@ -598,6 +614,11 @@ export class AlertService {
       return { channelIds, selected };
     }
     const known = new Set(previous);
+    // a disconnected channel can stay in an alert, but can't be added to one
+    if (selected.some((channel) => !known.has(channel.id) && channel.connection !== 'connected')) {
+      errors.channelIds = 'channel_disconnected';
+      return { channelIds, selected };
+    }
     if (channelIds.some((id) => !known.has(id))) {
       const permission = `${location.scope}:notifications:update` as const;
       if (!(await actor.canRead(permission, locationContext(location)))) {

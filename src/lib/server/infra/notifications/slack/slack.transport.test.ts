@@ -106,6 +106,7 @@ describe('Slack Block Kit payload', () => {
       link: null,
       occurredAt: '2026-11-26T08:49:41.000Z',
       location: { label: 'Proyecto', name: 'Mordor' },
+      organization: { label: 'Organización', name: 'Kettu <!here>' },
       labels: ES_LABELS,
       changes: [
         { label: 'Descripción', before: null, after: 'Texto nuevo\ncon saltos' },
@@ -118,6 +119,7 @@ describe('Slack Block Kit payload', () => {
       {
         type: 'section',
         fields: [
+          { type: 'mrkdwn', text: '*Organización*\nKettu &lt;!here&gt;' },
           { type: 'mrkdwn', text: '*Proyecto*\nMordor' },
           {
             type: 'mrkdwn',

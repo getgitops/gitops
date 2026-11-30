@@ -1,3 +1,4 @@
+import type { ChannelConnection } from '#lib/notifications/channel-connection';
 import {
   DEFAULT_CHANNEL_LOCALE,
   isChannelLocale,
@@ -40,13 +41,22 @@ export type NotificationChannelRow = ChannelLocation & {
   disabledReason: ChannelDisabledReason | null;
 };
 
-export type ChannelDisabledReason = 'failures';
+/**
+ * Why the platform disabled a channel: `failures` after repeated failed deliveries, `integration`
+ * when its organization disconnected the integration (the last Slack workspace); the latter are
+ * enabled again when the integration is connected again.
+ */
+export type ChannelDisabledReason = 'failures' | 'integration';
 
 /** Encrypted fields: none of them ever leaves the server. */
 type SecretFields = 'webhookUrl' | 'signingSecret' | 'previousSigningSecret';
 
 /** What the API and the pages may show: the destination only masked, secrets never. */
+export type { ChannelConnection } from '#lib/notifications/channel-connection';
+
 export type NotificationChannelView = Omit<NotificationChannelRow, SecretFields> & {
+  /** Whether it delivers now (`connected`) or why not. */
+  connection: ChannelConnection;
   /** `https://hooks.slack.com/…/••••1a2b` */
   destinationMasked: string;
   /** Whether its type has a transport: channels of other types are kept but send nothing. */
@@ -110,7 +120,10 @@ export class NotificationChannelDomain implements NotificationChannelRow {
     this.previousSecretExpiresAt = toIso(row.previousSecretExpiresAt);
     const failures = Number(row.consecutiveFailures);
     this.consecutiveFailures = Number.isInteger(failures) && failures > 0 ? failures : 0;
-    this.disabledReason = row.disabledReason === 'failures' ? 'failures' : null;
+    this.disabledReason =
+      row.disabledReason === 'failures' || row.disabledReason === 'integration'
+        ? row.disabledReason
+        : null;
   }
 
   /** Whether the previous secret still signs at `now` (rotation grace period). */

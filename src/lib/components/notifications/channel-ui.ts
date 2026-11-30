@@ -45,7 +45,5 @@ export function formatDate(value: string | null) {
  * tab it belongs to. Installing the app is an integration; everything else creates a channel.
  */
 export function slackOutcomeTab(outcome: string): 'integrations' | 'channels' {
-  return outcome === 'installed' || outcome === 'slack_workspace_taken'
-    ? 'integrations'
-    : 'channels';
+  return outcome === 'installed' ? 'integrations' : 'channels';
 }

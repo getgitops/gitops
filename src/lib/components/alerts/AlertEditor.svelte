@@ -447,7 +447,8 @@
               name="channelIds"
               value={channel.id}
               checked={selected}
-              disabled={!data.canSave || (!data.external.canManage && !selected)}
+              disabled={!data.canSave ||
+                (!selected && (!data.external.canManage || channel.connection !== 'connected'))}
               onchange={(event) => {
                 draft.channelIds = event.currentTarget.checked
                   ? [...draft.channelIds, channel.id]
@@ -463,9 +464,8 @@
                 >{$_('alerts.editor.channelFromOrganization')}</span
               >
             {/if}
-            {#if !channel.enabled}
-              <span class="text-[11px] text-fg-subtle">{$_('notifications.channels.disabled')}</span
-              >
+            {#if channel.connection !== 'connected'}
+              <span class="text-[11px] text-warn">{$_('alerts.wizard.disconnected')}</span>
             {/if}
           </label>
           {#if selected && !data.canSave}

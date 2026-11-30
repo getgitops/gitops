@@ -204,6 +204,7 @@ export {
   NotificationChannelNotFoundError,
   NotificationChannelValidationError,
   MAX_CONSECUTIVE_FAILURES,
+  type ChannelConnection,
   type ChannelLocation,
   type NotificationChannelView,
 } from './domain/notification-channel.domain';
