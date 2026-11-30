@@ -16,7 +16,11 @@ test.describe('/api/cves', () => {
     await loginAs('orgCveFeedReader');
     const watchlist = await page.request.get(`${base}/watchlist?${query}`);
     expect(watchlist.status()).toBe(200);
-    await expect(watchlist.json()).resolves.toMatchObject({ feedEnabled: false, technologies: [] });
+    await expect(watchlist.json()).resolves.toMatchObject({
+      feedEnabled: false,
+      // cve-feed.spec.ts may have followed technologies before this spec runs
+      technologies: expect.any(Array),
+    });
 
     const feed = await page.request.get(`${base}/feed?${query}`);
     expect(feed.status()).toBe(200);
