@@ -131,7 +131,7 @@ describe('CanCanService', () => {
     expect(legacy.permissions).toEqual(['project:vault:secrets:read', 'project:project:all']);
   });
 
-  it('authorizes an api key only inside its own project', () => {
+  it('authorizes an api key only inside its own project', async () => {
     const apiKey = {
       projectId: 'kettu',
       role: role({
@@ -142,28 +142,30 @@ describe('CanCanService', () => {
       }),
     };
 
-    expect(
+    await expect(
       service.canApiKey(apiKey, 'project:codereport:reports:create', {
         scope: 'project',
         projectId: 'kettu',
       }),
-    ).toBe(true);
-    expect(
+    ).resolves.toBe(true);
+    await expect(
       service.canApiKey(apiKey, 'project:codereport:reports:create', {
         scope: 'project',
         projectId: 'other',
       }),
-    ).toBe(false);
-    expect(service.canApiKey(apiKey, 'cluster:settings:read', { scope: 'cluster' })).toBe(false);
-    expect(
+    ).resolves.toBe(false);
+    await expect(
+      service.canApiKey(apiKey, 'cluster:settings:read', { scope: 'cluster' }),
+    ).resolves.toBe(false);
+    await expect(
       service.canApiKey(apiKey, 'project:roles:delete', { scope: 'project', projectId: 'kettu' }),
-    ).toBe(false);
-    expect(
+    ).resolves.toBe(false);
+    await expect(
       service.canApiKey(null, 'project:codereport:reports:create', {
         scope: 'project',
         projectId: 'kettu',
       }),
-    ).toBe(false);
+    ).resolves.toBe(false);
   });
 
   it('matches an N-segment wildcard grant against a narrower same-resource check', () => {
@@ -291,6 +293,177 @@ describe('CanCanService', () => {
     await expect(service.can('jose', 'cluster:projects:read', { scope: 'cluster' })).resolves.toBe(
       true,
     );
+  });
+
+  describe('mcp api keys', () => {
+    const projectAdmin = () =>
+      role({
+        id: 'project-admin',
+        slug: 'project-admin',
+        scope: 'project',
+        permissions: ['project:project:all', 'project:vault:secrets:all'],
+      });
+    const mcpKey = (userId: string | null = 'jose') => ({
+      projectId: null,
+      userId,
+      role: null,
+      audience: 'mcp' as const,
+    });
+
+    it('resolves the permissions of its user per organization and project', async () => {
+      userRepository.rows.set('jose', user({ id: 'jose', role: null }));
+      projectLookup.organizationsByProjectId.set('kettu', 'gitops');
+      userAccessRepository.rows.push(
+        access({
+          id: 'a1',
+          userId: 'jose',
+          scope: 'organization',
+          organizationId: 'gitops',
+          role: role({
+            id: 'viewer',
+            slug: 'viewer',
+            scope: 'organization',
+            permissions: ['organization:projects:read'],
+          }),
+        }),
+        access({
+          id: 'a2',
+          userId: 'jose',
+          scope: 'project',
+          projectId: 'billing',
+          role: projectAdmin(),
+        }),
+      );
+
+      await expect(
+        service.canApiKey(mcpKey(), 'organization:projects:read', {
+          scope: 'organization',
+          organizationId: 'gitops',
+        }),
+      ).resolves.toBe(true);
+      await expect(
+        service.canApiKey(mcpKey(), 'organization:projects:read', {
+          scope: 'organization',
+          organizationId: 'other',
+        }),
+      ).resolves.toBe(false);
+      // an organization role carries organization:projects:read into the project
+      await expect(
+        service.canApiKey(mcpKey(), 'project:project:read', {
+          scope: 'project',
+          projectId: 'kettu',
+        }),
+      ).resolves.toBe(true);
+      await expect(
+        service.canApiKey(mcpKey(), 'project:project:delete', {
+          scope: 'project',
+          projectId: 'billing',
+        }),
+      ).resolves.toBe(true);
+      await expect(
+        service.canApiKey(mcpKey(), 'project:project:delete', {
+          scope: 'project',
+          projectId: 'kettu',
+        }),
+      ).resolves.toBe(false);
+    });
+
+    it('lets a cluster admin key act everywhere except in the vault', async () => {
+      userRepository.rows.set(
+        'root',
+        user({ id: 'root', role: role({ id: 'admin', slug: 'admin' }) }),
+      );
+      await expect(
+        service.canApiKey(mcpKey('root'), 'project:project:delete', {
+          scope: 'project',
+          projectId: 'kettu',
+        }),
+      ).resolves.toBe(true);
+      await expect(
+        service.canApiKey(mcpKey('root'), 'project:vault:secrets:read', {
+          scope: 'project',
+          projectId: 'kettu',
+        }),
+      ).resolves.toBe(false);
+    });
+
+    it('denies vault permissions even to a Project Admin', async () => {
+      userRepository.rows.set('jose', user({ id: 'jose', role: null }));
+      userAccessRepository.rows.push(
+        access({
+          id: 'a1',
+          userId: 'jose',
+          scope: 'project',
+          projectId: 'kettu',
+          role: projectAdmin(),
+        }),
+      );
+      const context = { scope: 'project' as const, projectId: 'kettu' };
+
+      await expect(service.can('jose', 'project:vault:secrets:read', context)).resolves.toBe(true);
+      await expect(
+        service.canApiKey(mcpKey(), 'project:vault:secrets:read', context),
+      ).resolves.toBe(false);
+      await expect(
+        service.canApiKey(mcpKey(), 'project:vault:environments:read', context),
+      ).resolves.toBe(false);
+      await expect(
+        service.canApiKey(mcpKey(), 'organization:vault:secrets:read', {
+          scope: 'organization',
+          organizationId: 'gitops',
+        }),
+      ).resolves.toBe(false);
+    });
+
+    it('denies an unknown user, a missing userId and a project-bound key', async () => {
+      const context = { scope: 'project' as const, projectId: 'kettu' };
+      await expect(
+        service.canApiKey(mcpKey('ghost'), 'project:project:read', context),
+      ).resolves.toBe(false);
+      await expect(service.canApiKey(mcpKey(null), 'project:project:read', context)).resolves.toBe(
+        false,
+      );
+      await expect(
+        service.canApiKey({ ...mcpKey(), projectId: 'kettu' }, 'project:project:read', context),
+      ).resolves.toBe(false);
+    });
+
+    it('leaves personal api keys without permissions and project keys unchanged', async () => {
+      userRepository.rows.set(
+        'root',
+        user({ id: 'root', role: role({ id: 'admin', slug: 'admin' }) }),
+      );
+      const context = { scope: 'project' as const, projectId: 'kettu' };
+      await expect(
+        service.canApiKey(
+          { projectId: null, userId: 'root', role: null, audience: 'api' },
+          'project:project:read',
+          context,
+        ),
+      ).resolves.toBe(false);
+      await expect(
+        service.canApiKey(
+          { projectId: null, userId: 'root', role: null },
+          'project:project:read',
+          context,
+        ),
+      ).resolves.toBe(false);
+
+      const projectKey = {
+        projectId: 'kettu',
+        userId: null,
+        audience: 'api' as const,
+        role: role({
+          id: 'r',
+          slug: 'dev',
+          scope: 'project',
+          permissions: ['project:vault:secrets:read'],
+        }),
+      };
+      await expect(
+        service.canApiKey(projectKey, 'project:vault:secrets:read', context),
+      ).resolves.toBe(true);
+    });
   });
 
   describe('organization role authority cascades into its projects', () => {

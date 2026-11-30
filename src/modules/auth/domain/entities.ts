@@ -76,6 +76,8 @@ export type ApiKeyView = {
   revokedAt: string | null;
   /** Última rotación del secreto (regenerar); null si nunca se ha rotado. */
   rotatedAt?: string | null;
+  /** 'mcp' keys are personal, act with their user's permissions and never reach the vault. */
+  audience: 'api' | 'mcp';
   createdAt: string;
 };
 
@@ -88,6 +90,6 @@ export type AuthenticatedApiKey = {
   organizationId: string | null;
   userId: string | null;
   role: SessionRole | null;
-  /** Filled in by #124; absent means 'api'. */
+  /** Absent means 'api'. */
   audience?: 'api' | 'mcp';
 };

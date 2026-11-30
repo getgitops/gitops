@@ -36,6 +36,12 @@ type ProjectLookup = {
   getProject(id: string): Promise<ProjectDomain | any>;
 };
 
+/** `<scope>:vault:<…>` (or the legacy flat `vault:<…>`). */
+function isVaultPermission(permission: string): boolean {
+  const parts = permission.split(':');
+  return parts[0] === 'vault' || parts[1] === 'vault';
+}
+
 export class CanCanService {
   constructor(
     private readonly userRepository: UserLookup,
@@ -94,13 +100,33 @@ export class CanCanService {
   /**
    * Authorizes a machine identity. A project-scoped key can only ever act inside its own project,
    * so any cluster- or cross-project context is denied regardless of the role permissions.
+   *
+   * An `mcp` key is personal and acts with the permissions of its user (most-specific-wins, like
+   * a session), except for vault: every `*:vault:*` permission is denied to it. Personal `api`
+   * keys have no role and therefore no permissions.
    */
-  canApiKey(
-    apiKey: { projectId: string | null; role: PermissionRole } | null | undefined,
+  async canApiKey(
+    apiKey:
+      | {
+          projectId: string | null;
+          role: PermissionRole;
+          userId?: string | null;
+          audience?: 'api' | 'mcp';
+        }
+      | null
+      | undefined,
     permission: PermissionGrant,
     context: CanCanContext,
-  ): boolean {
+  ): Promise<boolean> {
     if (!apiKey) return false;
+
+    if (apiKey.audience === 'mcp') {
+      if (apiKey.projectId || !apiKey.userId) return false;
+      if (isVaultPermission(permission)) return false;
+      const user = await this.userRepository.findById(apiKey.userId);
+      if (!user) return false;
+      return this.canForUser(user, permission, context);
+    }
 
     if (apiKey.projectId) {
       if (context.scope !== 'project' || context.projectId !== apiKey.projectId) return false;

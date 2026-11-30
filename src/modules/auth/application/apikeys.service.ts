@@ -90,6 +90,7 @@ export class ApiKeysService {
       organizationId,
       userId: key.userId,
       role: role ? (role.toJson() as SessionRole) : null,
+      audience: key.audience,
     };
   }
 
@@ -97,8 +98,10 @@ export class ApiKeysService {
     userId: string,
     name: string,
     expiresAt: string | null,
+    audience: 'api' | 'mcp' = 'api',
   ): Promise<{ token: string; key: ApiKeyView }> {
     return this.persist({
+      audience,
       userId,
       projectId: null,
       roleId: null,
@@ -232,6 +235,7 @@ export class ApiKeysService {
     createdByUserId: string | null;
     name: string;
     expiresAt: string | null;
+    audience?: 'api' | 'mcp';
   }): Promise<{ token: string; key: ApiKeyView }> {
     const name = input.name.trim();
     if (!name) {
@@ -255,6 +259,7 @@ export class ApiKeysService {
       keyPrefix,
       keyHash,
       expiresAt: input.expiresAt,
+      audience: input.audience ?? 'api',
     });
 
     await this.publishKeyEvent('api_key.created', {
@@ -278,6 +283,7 @@ export class ApiKeysService {
         expiresAt: input.expiresAt,
         lastUsedAt: null,
         revokedAt: null,
+        audience: input.audience ?? 'api',
         createdAt: new Date().toISOString(),
       },
     };
