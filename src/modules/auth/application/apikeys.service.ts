@@ -28,12 +28,17 @@ type ProjectLookup = {
   getProject(id: string): Promise<{ id: string; organization?: { id: string } | null } | null>;
 };
 
+type UserLookup = {
+  findById(id: string): Promise<{ disabled?: boolean; status?: string } | null>;
+};
+
 export class ApiKeysService {
   constructor(
     private readonly apiKeyRepository: ApiKeyRepository,
     private readonly roleRepository?: RoleLookup,
     private readonly projectLookup?: ProjectLookup,
     private readonly events?: EventPublisher,
+    private readonly userLookup?: UserLookup,
   ) {}
 
   async listActiveApiKeys(userId: string): Promise<ApiKeyView[]> {
@@ -76,6 +81,14 @@ export class ApiKeysService {
       return null;
     }
 
+    // an mcp key acts as its user: a missing, disabled or still invited user leaves it useless
+    if (key.audience === 'mcp') {
+      const user = key.userId ? await this.userLookup?.findById(key.userId) : null;
+      if (!user || user.disabled || user.status !== 'active') {
+        return null;
+      }
+    }
+
     let organizationId: string | null = role?.project?.organization?.id ?? null;
     if (key.projectId && !organizationId && this.projectLookup) {
       const project = await this.projectLookup.getProject(key.projectId).catch(() => null);
@@ -90,6 +103,7 @@ export class ApiKeysService {
       organizationId,
       userId: key.userId,
       role: role ? (role.toJson() as SessionRole) : null,
+      audience: key.audience,
     };
   }
 
@@ -97,8 +111,10 @@ export class ApiKeysService {
     userId: string,
     name: string,
     expiresAt: string | null,
+    audience: 'api' | 'mcp' = 'api',
   ): Promise<{ token: string; key: ApiKeyView }> {
     return this.persist({
+      audience,
       userId,
       projectId: null,
       roleId: null,
@@ -232,6 +248,7 @@ export class ApiKeysService {
     createdByUserId: string | null;
     name: string;
     expiresAt: string | null;
+    audience?: 'api' | 'mcp';
   }): Promise<{ token: string; key: ApiKeyView }> {
     const name = input.name.trim();
     if (!name) {
@@ -255,6 +272,7 @@ export class ApiKeysService {
       keyPrefix,
       keyHash,
       expiresAt: input.expiresAt,
+      audience: input.audience ?? 'api',
     });
 
     await this.publishKeyEvent('api_key.created', {
@@ -278,6 +296,7 @@ export class ApiKeysService {
         expiresAt: input.expiresAt,
         lastUsedAt: null,
         revokedAt: null,
+        audience: input.audience ?? 'api',
         createdAt: new Date().toISOString(),
       },
     };

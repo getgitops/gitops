@@ -15,6 +15,32 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.7.0',
+    date: '2026-11-30',
+    es: {
+      title: 'Servidor MCP para agentes IA',
+      summary:
+        'Conecta Claude Code a GitOps: tu agente puede consultar el Code Report, el monitoring y los CVEs de tus servicios, y crear monitores, con tus permisos y sin acceso al vault.',
+      changes: [
+        'Claves de API «Para MCP / agentes IA» en tu perfil, con el comando `claude mcp add` y el `.mcp.json` listos para copiar.',
+        'Una clave MCP actúa con tus permisos en todas tus organizaciones, nunca accede al vault y aparece en la auditoría como `mcp:<clave>`.',
+        'Nuevos endpoints de la API para proyectos, Code Report, vulnerabilidades, monitoring y el feed de CVEs.',
+        'Servidor MCP en mcp.cloud.getgitops.com con tools para el estado de un servicio, sus CVEs y sus monitores.',
+      ],
+    },
+    en: {
+      title: 'MCP server for AI agents',
+      summary:
+        'Connect Claude Code to GitOps: your agent can check the Code Report, monitoring and CVEs of your services, and create monitors, with your permissions and no Vault access.',
+      changes: [
+        '“For MCP / AI agents” API keys in your profile, with the `claude mcp add` command and the `.mcp.json` ready to copy.',
+        'An MCP key acts with your permissions in all your organizations, never reaches the Vault and shows up in the audit log as `mcp:<key>`.',
+        'New API endpoints for projects, Code Report, vulnerabilities, monitoring and the CVE feed.',
+        'MCP server at mcp.cloud.getgitops.com with tools for the state of a service, its CVEs and its monitors.',
+      ],
+    },
+  },
+  {
     version: '1.6.0',
     date: '2026-11-27',
     es: {

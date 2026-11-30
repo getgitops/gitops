@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.0 — 2026-11-30
+
+- Servidor MCP para agentes IA (épica #122, ADR 0005): servicio aparte `getgitops/gitops-mcp`, sin
+  estado, que solo usa la API pública reenviando la clave del usuario.
+- Claves de API con `audience: 'mcp'`: personales, actúan con los permisos del usuario
+  (most-specific-wins), 403 en `/api/vault/**` y denegación de `*:vault:*`, actor de auditoría
+  `mcp:<clave>`, rate limit `MCP_RATE_LIMIT_PER_MINUTE` (120) y rechazo de usuarios desactivados.
+  `cancanService.canApiKey()` pasa a ser asíncrono. UI en `/profile`.
+- Endpoints nuevos: `GET /api/projects`, `/api/code-report/services[/id[/vulnerabilities]]`,
+  `/api/monitoring/{monitors,status}`, `POST /api/monitoring/monitors[/id/test]` (sin cabeceras ni
+  body para claves MCP) y `/api/cves/{watchlist,feed,[cve]}`, con errores normalizados
+  `{ error, code, errors? }` y paginación por cursor (`#lib/server/api`).
+
 ## 1.6.0 — 2026-11-27
 
 - Feed de CVEs por tecnología (`$modules/cve-feed`): pestañas «Mis CVEs» | «CVEs por tecnología»

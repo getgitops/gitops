@@ -14,6 +14,8 @@ export type AlertLocals = {
     projectId: string | null;
     userId: string | null;
     role: unknown;
+    /** Which surface the key is for; absent means 'api'. */
+    audience?: 'api' | 'mcp';
   } | null;
 };
 
