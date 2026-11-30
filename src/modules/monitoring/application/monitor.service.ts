@@ -109,6 +109,11 @@ export class MonitorService {
     return this.deps.store.listByProject(projectId);
   }
 
+  /** A record by id alone (API routes that only know the monitor), `null` when it doesn't exist. */
+  findRecordById(id: string): Promise<MonitorRecord | null> {
+    return this.deps.store.findById(id);
+  }
+
   async getRecord(projectId: string, id: string): Promise<MonitorRecord> {
     const record = await this.deps.store.findById(id);
     if (!record || record.projectId !== projectId) throw new MonitorNotFoundError();

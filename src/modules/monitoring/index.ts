@@ -177,7 +177,7 @@ export async function stopMonitoring(): Promise<void> {
 export { MonitorNotFoundError, MonitorValidationError } from './application/monitor.service';
 export type { MonitorHeaderInput, MonitorInput } from './application/monitor.service';
 export type { MonitorStats, MonitorLiveStatus, WorkerInfo } from './application/monitoring-runtime';
-export type { MonitorView } from './domain/monitor.domain';
+export type { MonitorRecord, MonitorView } from './domain/monitor.domain';
 export type { Bar, IncidentRow } from './domain/aggregates';
 export {
   MONITOR_DEFAULTS,

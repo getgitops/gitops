@@ -629,6 +629,11 @@ Making an event alertable:
 monitors, monitors/new, monitors/[id], monitors/[id]/edit}`, thin routes over
   `#lib/server/monitoring/page.ts`; components in `#lib/components/monitoring/`; the Code Report
   service page shows its monitors (`service-monitors.ts`).
+- Public API (`/api/monitoring/{monitors,monitors/[id],monitors/[id]/test,status}`, ADR 0005, logic in
+  `#lib/server/monitoring/api.ts`): permission-first (404 unreadable project/monitor, 403 no action,
+  409 `module_disabled`). Responses only carry `headerNames`/`hasHeaders`/`hasBody`, never header
+  values or the body, and URLs are the display URL. An `mcp` key sending `headers` or `body` on create
+  gets 400 `mcp_monitor_secrets_not_allowed`; other keys and sessions are unchanged.
 
 ## CVE feed
 
