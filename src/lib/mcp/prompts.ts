@@ -21,6 +21,7 @@ export type ProjectPromptContext = {
 };
 
 export const MAX_PROJECT_PROMPTS = 3;
+export const EXAMPLE_MONITOR_URL = 'https://example.com';
 
 /** `org/proyecto` o `org/proyecto/servicio`. */
 export function slugPath(...parts: (string | null | undefined)[]): string {
@@ -43,7 +44,7 @@ export function buildProjectPrompts(context: ProjectPromptContext, t: Translate)
     context.codeReport ? prompt('projectVulnerabilities', { project }) : null,
     context.monitoring && context.hasMonitors ? prompt('projectMonitors', { project }) : null,
     context.monitoring && !context.hasMonitors && context.canCreateMonitor
-      ? prompt('createMonitor', { project, url: 'https://example.com' })
+      ? prompt('createMonitor', { project, url: EXAMPLE_MONITOR_URL })
       : null,
     context.codeReport && service ? prompt('serviceFix', { service }) : null,
     context.codeReport && service ? prompt('serviceCves', { service }) : null,
@@ -52,4 +53,34 @@ export function buildProjectPrompts(context: ProjectPromptContext, t: Translate)
   return prompts
     .filter((entry): entry is AgentPrompt => entry !== null)
     .slice(0, MAX_PROJECT_PROMPTS);
+}
+
+/** "Actualiza las dependencias vulnerables de `org/proyecto/servicio`…" (detalle de servicio de Code Report). */
+export function updateVulnerablePrompt(
+  t: Translate,
+  context: { organizationSlug: string; projectSlug: string; serviceSlug: string },
+): string {
+  const service = slugPath(context.organizationSlug, context.projectSlug, context.serviceSlug);
+  return t('mcp.prompts.updateVulnerable', { values: { service } });
+}
+
+/** "Crea un monitor para <url> en `org/proyecto`" (estado vacío de Monitoring). */
+export function createMonitorPrompt(
+  t: Translate,
+  context: { organizationSlug: string; projectSlug: string; url?: string },
+): string {
+  const project = slugPath(context.organizationSlug, context.projectSlug);
+  return t('mcp.prompts.createMonitor', {
+    values: { project, url: context.url ?? EXAMPLE_MONITOR_URL },
+  });
+}
+
+/** "¿Me afecta <CVE> en la organización `org`?" (detalle de un CVE). */
+export function cveAffectsPrompt(
+  t: Translate,
+  context: { organizationSlug: string; cveId: string },
+): string {
+  return t('mcp.prompts.cveAffects', {
+    values: { cve: context.cveId, organization: context.organizationSlug },
+  });
 }

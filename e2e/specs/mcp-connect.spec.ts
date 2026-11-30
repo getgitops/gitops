@@ -99,3 +99,23 @@ test('la card del dashboard usa slugs reales, no ofrece conectar si ya hay conex
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('ask-agent-card')).toHaveCount(0);
 });
+
+test('el atajo del servicio copia la pregunta con el slug real org/proyecto/servicio', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto(
+    `/org/${seed.primaryOrgSlug}/projects/${seed.primaryProjectSlug}/code-report/services/${seed.seededServiceSlug}`,
+  );
+  await page.waitForLoadState('networkidle');
+  const slug = `${seed.primaryOrgSlug}/${seed.primaryProjectSlug}/${seed.seededServiceSlug}`;
+  await page.getByTestId('ask-agent-button').click();
+  const menu = page.getByRole('menu', { name: 'Pregúntale a tu agente' });
+  await expect(menu).toContainText(`\`${slug}\``);
+  // ya hay una conexión activa: no se ofrece conectar
+  await expect(menu.getByRole('menuitem', { name: 'Conectar Claude' })).toHaveCount(0);
+  await menu.getByRole('menuitem', { name: 'Copiar pregunta' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Pregunta copiada' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`\`${slug}\``);
+});

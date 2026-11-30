@@ -3105,7 +3105,9 @@
       "projectMonitors": "¿Cómo van los monitores de `{project}`? ¿Ha habido caídas esta semana?",
       "createMonitor": "Crea un monitor para {url} en `{project}`.",
       "serviceFix": "¿Qué dependencias vulnerables tiene `{service}` y a qué versión debo actualizarlas?",
-      "serviceCves": "¿Qué CVEs recientes afectan a las tecnologías de `{service}`?"
+      "serviceCves": "¿Qué CVEs recientes afectan a las tecnologías de `{service}`?",
+      "updateVulnerable": "Actualiza las dependencias vulnerables de `{service}` a sus versiones corregidas.",
+      "cveAffects": "¿Me afecta {cve} en la organización `{organization}`?"
     },
     "card": {
       "titleConnect": "Pregúntale a tu agente",
@@ -3116,6 +3118,13 @@
       "copy": "Copiar pregunta",
       "copied": "Pregunta copiada",
       "dismiss": "Cerrar sugerencias del agente"
+    },
+    "ask": {
+      "button": "Pregúntale a tu agente",
+      "menu": "Pregúntale a tu agente",
+      "copy": "Copiar pregunta",
+      "copied": "Pregunta copiada",
+      "connect": "Conectar Claude"
     }
   }
 }

@@ -2,6 +2,8 @@
   import { enhance } from '$app/forms';
   import { createPageStore } from '#lib/page-store';
   import { ArrowLeft, Boxes, History, Trash2 } from '@lucide/svelte';
+  import AskAgentButton from '#lib/components/mcp/AskAgentButton.svelte';
+  import { updateVulnerablePrompt } from '#lib/mcp/prompts';
   import CodeReportVisualization from '#lib/components/CodeReportVisualization.svelte';
   import ServiceMonitors from '#lib/components/monitoring/ServiceMonitors.svelte';
   import type { MonitorRowData } from '#lib/components/monitoring/types';
@@ -35,6 +37,14 @@
   const projectSlug = $derived(data.project?.slug ?? $page.params.slug ?? '');
   const codeReportBase = $derived(`/org/${orgSlug}/projects/${projectSlug}/code-report`);
   const historyHref = $derived(`${codeReportBase}/history?service=${data.service.slug}`);
+
+  const agentPrompt = $derived(
+    updateVulnerablePrompt($_, {
+      organizationSlug: orgSlug,
+      projectSlug,
+      serviceSlug: data.service.slug,
+    }),
+  );
 
   let deleteOpen = $state(false);
   let deleting = $state(false);
@@ -78,6 +88,7 @@
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-2">
+      <AskAgentButton prompt={agentPrompt} align="end" />
       <a href={historyHref} class="k-btn k-btn-secondary">
         <History class="h-4 w-4" />{$_('codeReport.serviceDetail.viewHistory')}
       </a>

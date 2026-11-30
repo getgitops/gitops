@@ -4,6 +4,8 @@
     type CveDetail,
     type CveRemediation,
   } from '#lib/components/code-report/CveDetailView.svelte';
+  import { cveAffectsPrompt } from '#lib/mcp/prompts';
+  import { _ } from '#lib/i18n';
 
   let {
     data,
@@ -17,6 +19,9 @@
   } = $props();
 
   const orgSlug = $derived(data.project.organization?.slug ?? '');
+  const agentPrompt = $derived(
+    cveAffectsPrompt($_, { organizationSlug: orgSlug, cveId: data.cve.id }),
+  );
   const base = $derived(`/org/${orgSlug}/projects/${data.project.slug}/code-report`);
 </script>
 
@@ -29,6 +34,7 @@
   remediations={data.remediations}
   affected={data.affected}
   backHref={`${base}/cves`}
+  {agentPrompt}
   serviceHref={(service) =>
     `/org/${orgSlug}/projects/${service.projectSlug}/code-report/services/${service.serviceSlug}`}
 />

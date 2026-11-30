@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildProjectPrompts, slugPath, type ProjectPromptContext } from './prompts';
+import {
+  buildProjectPrompts,
+  createMonitorPrompt,
+  cveAffectsPrompt,
+  slugPath,
+  updateVulnerablePrompt,
+  type ProjectPromptContext,
+} from './prompts';
 
 // traductor de prueba: devuelve la clave y los valores para comprobar slugs y orden
 const t = (id: string, options?: { values?: Record<string, unknown> }) =>
@@ -51,5 +58,32 @@ describe('buildProjectPrompts', () => {
     expect(
       buildProjectPrompts({ ...empty, canCreateMonitor: false }, t).map((p) => p.id),
     ).not.toContain('createMonitor');
+  });
+});
+
+describe('contextual prompts', () => {
+  it('builds the service prompt with the full org/project/service slug', () => {
+    const text = updateVulnerablePrompt(t, {
+      organizationSlug: 'acme',
+      projectSlug: 'web',
+      serviceSlug: 'api',
+    });
+    expect(text).toBe('mcp.prompts.updateVulnerable {"service":"acme/web/api"}');
+  });
+
+  it('builds the monitor prompt with the project slug and a default or given url', () => {
+    const context = { organizationSlug: 'acme', projectSlug: 'web' };
+    expect(createMonitorPrompt(t, context)).toBe(
+      'mcp.prompts.createMonitor {"project":"acme/web","url":"https://example.com"}',
+    );
+    expect(createMonitorPrompt(t, { ...context, url: 'https://acme.dev' })).toContain(
+      '"url":"https://acme.dev"',
+    );
+  });
+
+  it('builds the CVE prompt with the organization slug', () => {
+    expect(cveAffectsPrompt(t, { organizationSlug: 'acme', cveId: 'CVE-2026-1' })).toBe(
+      'mcp.prompts.cveAffects {"cve":"CVE-2026-1","organization":"acme"}',
+    );
   });
 });
