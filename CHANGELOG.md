@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.0 — 2026-11-30
+
+- OAuth 2.1 para el servidor MCP (#132, ADR 0006): GitOps actúa como Authorization Server
+  (`/.well-known/oauth-authorization-server`, registro dinámico de clientes, Authorization Code +
+  PKCE S256, refresh token con rotación y `/oauth/revoke`) para conectar el MCP desde Claude.ai y
+  Claude Code sin copiar claves. Se activa con `MCP_OAUTH_RESOURCES`.
+- Cada conexión OAuth es una clave MCP personal (access 1 h, refresh 30 días deslizante) que
+  aparece en `/profile` con la etiqueta «OAuth» y se revoca desde ahí. Las claves MCP manuales
+  siguen funcionando igual.
+- `GET /api/whoami` para que el servidor MCP valide el token.
+
 ## 1.7.0 — 2026-11-30
 
 - Servidor MCP para agentes IA (épica #122, ADR 0005): servicio aparte `getgitops/gitops-mcp`, sin
