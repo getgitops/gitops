@@ -740,6 +740,14 @@ Machine-to-machine requests authenticate with `Authorization: Bearer gvs_...`; `
 resolves them into `locals.apiKey` and `cancanService.canApiKey()` confines a project key to its
 own project.
 
+API keys have an `audience` (`api` by default, or `mcp`). An `mcp` key is always personal (project
+keys are always `api`) and is meant for AI agents (ADR 0005): `canApiKey()` (async) resolves it with
+the permissions of its user in every organization and project (`canForUser`, most-specific-wins,
+cluster admin included). Personal `api` keys still have no role and no permissions. Vault is closed
+to `mcp` keys twice: `hooks.server.ts` answers 403 on `/api/vault/**` and `canApiKey()` denies any
+`*:vault:*` permission. Calls run as actor `mcp:<key name>` and are rate limited per key
+(`MCP_RATE_LIMIT_PER_MINUTE`, default 120; 429 + `Retry-After`). Always `await canApiKey()`.
+
 `organization:notifications:read` and `organization:notifications:update` gate external email
 recipients at the organization level; `project:notifications:update` lets project alerts add
 them. Existing roles are not migrated: enable them from the role editor.

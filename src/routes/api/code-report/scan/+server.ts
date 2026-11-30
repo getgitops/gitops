@@ -131,10 +131,10 @@ export async function POST({ request, locals }) {
     }
 
     if (
-      !cancanService.canApiKey(apiKey, 'project:codereport:reports:create', {
+      !(await cancanService.canApiKey(apiKey, 'project:codereport:reports:create', {
         scope: 'project',
         projectId: project.id,
-      })
+      }))
     ) {
       return json({ error: 'Forbidden' }, { status: 403 });
     }

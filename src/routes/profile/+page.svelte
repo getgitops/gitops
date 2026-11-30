@@ -1,6 +1,6 @@
 <!--
-  Perfil del usuario: cuenta (email), contraseña, idioma y conexiones. Las claves de API personales
-  siguen ocultas (las acciones existen en el servidor, pero la interfaz no se ha publicado).
+  Perfil del usuario: cuenta (email), contraseña, claves de API personales, idioma y conexiones.
+  Una clave "para MCP" se muestra con su snippet de conexión una sola vez, junto al token.
 -->
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
@@ -11,18 +11,82 @@
     Languages,
     LoaderCircle,
     LockKeyhole,
+    Check,
+    Copy,
+    KeyRound,
     Mail,
+    Plus,
+    RefreshCw,
     Save,
+    Trash2,
     UserRound,
   } from '@lucide/svelte';
   import { Field, toast } from '#lib/components/ui';
   import { _, setLocale, SUPPORTED_LOCALES, type SupportedLocale } from '#lib/i18n';
 
+  type ApiKeyRow = {
+    id: string;
+    name: string;
+    keyPrefix: string;
+    expiresAt: string | null;
+    lastUsedAt: string | null;
+    createdAt: string;
+    audience: 'api' | 'mcp';
+  };
+
   let {
     data,
+    form,
   }: {
-    data: { user: { id: string; username: string; email: string | null }; gcpConnected: boolean };
+    data: {
+      user: { id: string; username: string; email: string | null };
+      gcpConnected: boolean;
+      apiKeys: ApiKeyRow[];
+    };
+    form: {
+      section?: string;
+      message?: string;
+      createdKey?: string;
+      createdAudience?: 'api' | 'mcp';
+    } | null;
   } = $props();
+
+  const MCP_URL = 'https://mcp.cloud.getgitops.com/mcp';
+  // el token solo existe en la respuesta de crear o regenerar; sin JavaScript llega en `form`
+  const createdToken = $derived(form?.section === 'apiKeys' ? (form.createdKey ?? null) : null);
+  const mcpCommand = $derived(
+    `claude mcp add --transport http gitops ${MCP_URL} --header "Authorization: Bearer ${createdToken}"`,
+  );
+  const mcpJson = $derived(
+    JSON.stringify(
+      {
+        mcpServers: {
+          gitops: {
+            type: 'http',
+            url: MCP_URL,
+            headers: { Authorization: `Bearer ${createdToken}` },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+  );
+  let copiedId = $state<string | null>(null);
+
+  async function copyText(id: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      copiedId = id;
+      setTimeout(() => (copiedId = null), 2000);
+    } catch {
+      toast.error($_('common.error'));
+    }
+  }
+
+  function formatDate(value: string | null) {
+    return value ? new Date(value).toLocaleDateString(currentLocale) : $_('profile.never');
+  }
 
   // valor inicial; tras guardar, el campo ya tiene lo que se guardó
   let email = $state(untrack(() => data.user.email ?? ''));
@@ -214,6 +278,143 @@
       </div>
     </form>
   </div>
+
+  <!-- Claves de API -->
+  <section class="k-card" aria-labelledby="api-keys-title">
+    <div class="flex items-start gap-3 border-b border-white/8 px-5 py-4">
+      <KeyRound class="mt-0.5 h-4 w-4 text-fg-subtle" />
+      <div>
+        <h2 id="api-keys-title" class="text-sm font-semibold text-white">
+          {$_('profile.apiKeys')}
+        </h2>
+        <p class="text-xs text-fg-subtle">{$_('profile.apiKeysDescription')}</p>
+      </div>
+    </div>
+
+    {#if createdToken}
+      <div class="space-y-4 border-b border-white/8 px-5 py-4" role="status">
+        <p class="flex items-center gap-2 text-sm font-medium text-white">
+          <Check class="h-4 w-4 text-ok" />{$_('profile.copyNow')}
+        </p>
+        <div class="flex gap-2">
+          <input
+            class="k-input font-mono text-xs"
+            readonly
+            value={createdToken}
+            aria-label={$_('profile.token')}
+          />
+          <button
+            type="button"
+            class="k-btn k-btn-secondary shrink-0"
+            onclick={() => copyText('token', createdToken)}
+          >
+            {#if copiedId === 'token'}<Check class="h-4 w-4 text-ok" />{$_(
+                'profile.copied',
+              )}{:else}<Copy class="h-4 w-4" />{$_('profile.copy')}{/if}
+          </button>
+        </div>
+        {#if form?.createdAudience === 'mcp'}
+          <div class="space-y-3">
+            <p class="text-sm font-medium text-white">{$_('profile.mcpSnippetTitle')}</p>
+            <p class="text-xs text-fg-subtle">{$_('profile.mcpSnippetOnce')}</p>
+            {#each [{ id: 'cli', label: $_('profile.mcpSnippetCli'), text: mcpCommand }, { id: 'json', label: $_('profile.mcpSnippetJson'), text: mcpJson }] as snippet (snippet.id)}
+              <div>
+                <div class="mb-1 flex items-center justify-between gap-2">
+                  <p class="k-label mb-0">{snippet.label}</p>
+                  <button
+                    type="button"
+                    class="k-btn k-btn-ghost k-btn-sm"
+                    onclick={() => copyText(snippet.id, snippet.text)}
+                  >
+                    {#if copiedId === snippet.id}<Check class="h-3.5 w-3.5 text-ok" />{$_(
+                        'profile.copied',
+                      )}{:else}<Copy class="h-3.5 w-3.5" />{$_('profile.copy')}{/if}
+                  </button>
+                </div>
+                <pre
+                  class="overflow-x-auto rounded-lg border border-white/8 bg-ink-950 p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all text-fg">{snippet.text}</pre>
+              </div>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
+
+    <form
+      method="POST"
+      action="?/createApiKey"
+      use:enhance
+      class="grid gap-4 border-b border-white/8 px-5 py-4 sm:grid-cols-[1fr_10rem]"
+    >
+      <Field id="api-key-name" label={$_('profile.name')} required>
+        {#snippet children(control)}
+          <input
+            {...control}
+            name="name"
+            class="k-input"
+            placeholder={$_('profile.namePlaceholder')}
+          />
+        {/snippet}
+      </Field>
+      <Field id="api-key-expires" label={$_('profile.expiration')}>
+        {#snippet children(control)}
+          <select {...control} name="expiresInDays" class="k-input">
+            <option value="30">30 {$_('profile.days')}</option>
+            <option value="90" selected>90 {$_('profile.days')}</option>
+            <option value="365">365 {$_('profile.days')}</option>
+            <option value="">{$_('profile.never')}</option>
+          </select>
+        {/snippet}
+      </Field>
+      <Field id="api-key-mcp" label={$_('profile.mcpOption')} help={$_('profile.mcpOptionHelp')}>
+        {#snippet children(control)}
+          <input {...control} type="checkbox" name="mcp" class="k-checkbox" />
+        {/snippet}
+      </Field>
+      <div class="flex items-end sm:col-start-2">
+        <button class="k-btn k-btn-primary w-full">
+          <Plus class="h-4 w-4" />{$_('profile.createApiKey')}
+        </button>
+      </div>
+    </form>
+
+    {#if data.apiKeys.length === 0}
+      <p class="px-5 py-6 text-sm text-fg-muted">{$_('profile.noApiKeys')}</p>
+    {:else}
+      <ul class="divide-y divide-white/5">
+        {#each data.apiKeys as key (key.id)}
+          <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+            <div class="min-w-0">
+              <p class="flex items-center gap-2 font-medium text-white">
+                <span class="truncate">{key.name}</span>
+                {#if key.audience === 'mcp'}<span class="k-badge">{$_('profile.mcpBadge')}</span
+                  >{/if}
+              </p>
+              <p class="mt-0.5 font-mono text-xs text-fg-subtle">
+                {key.keyPrefix}… · {$_('profile.expires')}
+                {formatDate(key.expiresAt)} · {$_('profile.lastUsed')}
+                {formatDate(key.lastUsedAt)}
+              </p>
+            </div>
+            <div class="flex items-center gap-1">
+              <form method="POST" action="?/regenerateApiKey" use:enhance>
+                <input type="hidden" name="keyId" value={key.id} />
+                <button class="k-btn k-btn-ghost k-btn-sm">
+                  <RefreshCw class="h-3.5 w-3.5" />{$_('profile.regenerate')}
+                </button>
+              </form>
+              <form method="POST" action="?/revokeApiKey" use:enhance>
+                <input type="hidden" name="keyId" value={key.id} />
+                <button class="k-btn k-btn-ghost k-btn-sm hover:text-red-400">
+                  <Trash2 class="h-3.5 w-3.5" />{$_('profile.revoke')}
+                </button>
+              </form>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
 
   <!-- Preferencias -->
   <section class="k-card" aria-labelledby="preferences-title">

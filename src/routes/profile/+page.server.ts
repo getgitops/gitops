@@ -27,7 +27,7 @@ export async function load({ locals }) {
     throw redirect(302, '/auth/login');
   }
 
-  const apiKeys = await apiKeysService.listActiveApiKeys(user.id);
+  const apiKeys = (await apiKeysService.listActiveApiKeys(user.id)).filter((key) => !key.revokedAt);
 
   return {
     user: {
@@ -107,10 +107,16 @@ export const actions = {
     }
 
     const expiresAt = expiresAtFromDays(expiresInDays || null);
+    const audience = formData.get('mcp') ? 'mcp' : 'api';
 
-    const { token } = await apiKeysService.createApiKey(locals.user.id, name, expiresAt);
+    const { token } = await apiKeysService.createApiKey(locals.user.id, name, expiresAt, audience);
 
-    return { section: 'apiKeys', message: 'API key created.', createdKey: token };
+    return {
+      section: 'apiKeys',
+      message: 'API key created.',
+      createdKey: token,
+      createdAudience: audience,
+    };
   },
 
   regenerateApiKey: async ({ request, locals }) => {
@@ -123,9 +129,14 @@ export const actions = {
       return fail(400, { section: 'apiKeys', message: 'Key id is required.' });
     }
 
-    const { token } = await apiKeysService.regenerateApiKey(locals.user.id, keyId);
+    const { token, key } = await apiKeysService.regenerateApiKey(locals.user.id, keyId);
 
-    return { section: 'apiKeys', message: 'API key regenerated.', createdKey: token };
+    return {
+      section: 'apiKeys',
+      message: 'API key regenerated.',
+      createdKey: token,
+      createdAudience: key.audience,
+    };
   },
 
   revokeApiKey: async ({ request, locals }) => {

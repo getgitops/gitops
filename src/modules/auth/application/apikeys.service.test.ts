@@ -15,6 +15,7 @@ function apiKey(overrides: Partial<ApiKeyView> = {}): ApiKeyView {
     expiresAt: null,
     lastUsedAt: null,
     revokedAt: null,
+    audience: 'api',
     createdAt: '2026-08-18T00:00:00.000Z',
     ...overrides,
   };
@@ -125,6 +126,7 @@ describe('ApiKeysService', () => {
       keyPrefix: result.token.slice(0, 10),
       keyHash: expect.any(String),
       expiresAt: '2026-12-31T00:00:00.000Z',
+      audience: 'api',
     });
   });
 
@@ -168,6 +170,95 @@ describe('ApiKeysService', () => {
       }),
     ).rejects.toThrow('The selected role does not belong to this project');
     expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('creates an mcp key as a personal key and returns its audience', async () => {
+    const repository = createRepositoryMock();
+    const service = new ApiKeysService(repository);
+
+    const { key } = await service.createApiKey('user-1', 'Claude Code', null, 'mcp');
+
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-1',
+        projectId: null,
+        roleId: null,
+        audience: 'mcp',
+      }),
+    );
+    expect(key.audience).toBe('mcp');
+  });
+
+  it('never gives a project key the mcp audience', async () => {
+    const repository = createRepositoryMock();
+    const service = new ApiKeysService(repository, createRoleRepositoryMock());
+
+    const { key } = await service.createProjectApiKey({
+      projectId: 'project-1',
+      roleId: 'role-1',
+      name: 'CI',
+      expiresAt: null,
+      createdByUserId: 'user-1',
+    });
+
+    expect(key.audience).toBe('api');
+    expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({ audience: 'api' }));
+  });
+
+  it('authenticate returns the audience of the key', async () => {
+    const repository = createRepositoryMock();
+    const service = new ApiKeysService(repository, undefined, undefined, undefined, {
+      findById: async () => ({ disabled: false, status: 'active' }),
+    });
+
+    repository.findValidByHash.mockImplementation(async () => apiKey({ audience: 'mcp' }));
+    await expect(service.authenticate('gvs_121212')).resolves.toMatchObject({
+      userId: 'user-1',
+      projectId: null,
+      role: null,
+      audience: 'mcp',
+    });
+
+    repository.findValidByHash.mockImplementation(async () => apiKey());
+    await expect(service.authenticate('gvs_121212')).resolves.toMatchObject({ audience: 'api' });
+  });
+
+  it.each([
+    ['disabled', { disabled: true, status: 'active' }],
+    ['invited', { disabled: false, status: 'invited' }],
+    ['missing', null],
+  ])('does not authenticate an mcp key of a %s user', async (_label, user) => {
+    const repository = createRepositoryMock();
+    repository.findValidByHash.mockImplementation(async () => apiKey({ audience: 'mcp' }));
+    const service = new ApiKeysService(repository, undefined, undefined, undefined, {
+      findById: async () => user,
+    });
+
+    await expect(service.authenticate('gvs_121212')).resolves.toBeNull();
+  });
+
+  it('authenticates an mcp key of an active user', async () => {
+    const repository = createRepositoryMock();
+    repository.findValidByHash.mockImplementation(async () => apiKey({ audience: 'mcp' }));
+    const service = new ApiKeysService(repository, undefined, undefined, undefined, {
+      findById: async () => ({ disabled: false, status: 'active' }),
+    });
+
+    await expect(service.authenticate('gvs_121212')).resolves.toMatchObject({ audience: 'mcp' });
+  });
+
+  it('keeps the audience when regenerating a key', async () => {
+    const repository = createRepositoryMock();
+    repository.findById.mockImplementation(async () => apiKey({ audience: 'mcp' }));
+    const service = new ApiKeysService(repository);
+
+    const { key } = await service.regenerateApiKey('user-1', 'key-1');
+
+    expect(key.audience).toBe('mcp');
+    expect(repository.updateKeyMaterial).toHaveBeenCalledWith(
+      'key-1',
+      expect.not.objectContaining({ audience: expect.anything() }),
+    );
   });
 
   it('authenticates a project key into a project + role identity', async () => {
