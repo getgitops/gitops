@@ -88,4 +88,6 @@ export type AuthenticatedApiKey = {
   organizationId: string | null;
   userId: string | null;
   role: SessionRole | null;
+  /** Filled in by #124; absent means 'api'. */
+  audience?: 'api' | 'mcp';
 };
