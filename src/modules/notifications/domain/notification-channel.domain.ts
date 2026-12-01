@@ -21,23 +21,17 @@ export type NotificationChannelRow = ChannelLocation & {
   type: ChatChannelType;
   name: string;
   locale: ChannelLocale;
-  /** Destination URL, encrypted (`channel-cipher.ts`): never returned nor logged. */
   webhookUrl: string;
   enabled: boolean;
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;
   lastDeliveryAt: string | null;
-  /** Short reason of the last failed delivery (`HTTP 404`, `timeout`), cleared on success. */
   lastError: string | null;
-  /** Signing secret (signed types only), encrypted: never returned nor logged. */
   signingSecret: string | null;
-  /** Secret being replaced, encrypted; still signs until `previousSecretExpiresAt`. */
   previousSigningSecret: string | null;
   previousSecretExpiresAt: string | null;
-  /** Definitive delivery failures in a row (tests don't count); reset by a success. */
   consecutiveFailures: number;
-  /** `failures` when the platform disabled the channel; `null` otherwise. */
   disabledReason: ChannelDisabledReason | null;
 };
 
@@ -55,15 +49,10 @@ type SecretFields = 'webhookUrl' | 'signingSecret' | 'previousSigningSecret';
 export type { ChannelConnection } from '#lib/notifications/channel-connection';
 
 export type NotificationChannelView = Omit<NotificationChannelRow, SecretFields> & {
-  /** Whether it delivers now (`connected`) or why not. */
   connection: ChannelConnection;
-  /** `https://hooks.slack.com/…/••••1a2b` */
   destinationMasked: string;
-  /** Whether its type has a transport: channels of other types are kept but send nothing. */
   available: boolean;
-  /** Its type signs deliveries (`webhook`): it has a secret that can be rotated. */
   signed: boolean;
-  /** A rotation is in its grace period: the previous secret still signs until this date. */
   rotationEndsAt: string | null;
 };
 
@@ -171,6 +160,7 @@ export class NotificationChannelDomain implements NotificationChannelRow {
 
 /** `https://hooks.slack.com/services/T0/B0/xyz1a2b` → `https://hooks.slack.com/…/••••1a2b`. */
 export function maskDestination(url: string): string {
+  if (/^spaces\/[A-Za-z0-9_-]+$/.test(url)) return url;
   try {
     const parsed = new URL(url);
     const tail = url.replace(/[?#].*$/, '').slice(-4);

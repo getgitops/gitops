@@ -32,6 +32,8 @@ import {
   SLACK_DONE_PATH,
   SLACK_INTERACTIONS_PATH,
   SLACK_LINK_PATH,
+  GOOGLE_CHAT_EVENTS_PATH,
+  GOOGLE_CHAT_LINK_PATH,
 } from '#modules/notifications';
 import { rememberDevOrigin } from '#lib/server/infra/notifications';
 import { apiError } from '#lib/server/api';
@@ -191,6 +193,7 @@ const authGuard: Handle = async ({ event, resolve }) => {
     // Slack's requests: authenticated by their signature in the handlers
     pathname === SLACK_COMMANDS_PATH ||
     pathname === SLACK_INTERACTIONS_PATH ||
+    pathname === GOOGLE_CHAT_EVENTS_PATH ||
     // a channel connected from Slack: the signed link and the Slack user identify the caller
     pathname === SLACK_CONNECT_PATH ||
     pathname === SLACK_DONE_PATH ||
@@ -267,7 +270,11 @@ const authGuard: Handle = async ({ event, resolve }) => {
     const headers = new Headers({ location: '/auth/login' });
     // `/gitops login`: come back to the link once signed in
     // the OAuth consent (`/oauth/authorize?...`): come back with the same query once signed in
-    if (pathname === SLACK_LINK_PATH || pathname === OAUTH_AUTHORIZE_PATH) {
+    if (
+      pathname === SLACK_LINK_PATH ||
+      pathname === GOOGLE_CHAT_LINK_PATH ||
+      pathname === OAUTH_AUTHORIZE_PATH
+    ) {
       const cookie = returnToCookie(event.cookies, `${pathname}${event.url.search}`);
       if (cookie) headers.append('set-cookie', cookie);
     }

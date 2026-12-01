@@ -55,8 +55,12 @@ The roadmap is in `IDEAS.md`. Do not describe roadmap items as implemented featu
 
 Environment variables are declared in `src/env.ts` and documented in `.env.example`; Google SSO uses the
 `GOOGLE_SSO_*` variables described above, "Add to Slack" uses `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`,
-and the `/gitops` Slack command also needs `SLACK_SIGNING_SECRET`. `GITOPS_ENVIRONMENT` (`local` | `development` | `production`) picks the favicon
-(`static/favicons/`), see `src/lib/server/app-environment.ts`.
+the `/gitops` Slack command also needs `SLACK_SIGNING_SECRET`, and Google Chat channels need
+`GOOGLE_CHAT_ENABLED=true` (the optional Google Chat app also needs `GOOGLE_CHAT_APP_CREDENTIALS` /
+`GOOGLE_CHAT_APP_PROJECT_NUMBER` and a restart). Google Chat is off by default and must be explicitly enabled.
+Local development through Cloudflare Quick Tunnels works without setup; to use other tunnel hosts (a named
+tunnel on your own domain), list them in `DEV_ALLOWED_HOSTS` (comma-separated). `GITOPS_ENVIRONMENT` 
+(`local` | `development` | `production`) picks the favicon (`static/favicons/`), see `src/lib/server/app-environment.ts`.
 
 Email notification templates (`src/notifications/`) are read from disk at runtime; the Docker image copies them so emails can be sent from the container.
 
@@ -361,8 +365,10 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   three tabs (**Integraciones** / **Canales** / **Email externo**; without JavaScript all sections
   stack vertically): (1) **Integraciones** shows Slack (status: `available` with "Add to Slack"
   button if credentials set, `disabled` if only `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` or only
-  `SLACK_SIGNING_SECRET`, `coming_soon` for Google Chat) and an install button for the `/gitops`
-  command when `SLACK_SIGNING_SECRET` is set; (2) **Canales** (organization-only, `NotificationChannelEntity`),
+  `SLACK_SIGNING_SECRET`) and Google Chat (status: `enabled` with `GOOGLE_CHAT_ENABLED=true`, showing
+  config status and setup path at `/gitops-settings/google-chat` for GitOps admins; `disabled` otherwise, 
+  asking an admin to set it up). The modal also shows an install button for the `/gitops` Slack command 
+  when `SLACK_SIGNING_SECRET` is set. (2) **Canales** (organization-only, `NotificationChannelEntity`),
   created in a separate modal, with options to test, rotate secret and delete; (3) **Email externo**
   (allowed domains and external recipient management). Forms post to `/org/<org>/settings/alerts/settings`
   actions. Projects have no notification settings of their own (#119): the project alert list shows
@@ -384,17 +390,18 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
 
   `type` is `webhook`, `slack` or `google-chat`; a type is available only once its transport is
   registered with `registerChatTransport()` (`#lib/server/infra/notifications/chat-notification.ts`)
-  in the composition root (`$modules/notifications/index.ts`); today `webhook` and `slack` are, and
-  tests use `FakeChatTransport`. `canCreateType` (service option) switches a built type off for new
-  channels: Slack needs `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` (`slackConnectService.isConfigured()`),
-  otherwise it is refused (`type_disabled`) and left out of the new channel type picker, and the
-  existing Slack channels count as disconnected (`integration_disabled`) and deliver nothing until
-  the variables are back. `availableTypes()` lists types that can be created (transport
-  registered and type enabled, organization-only), while `registeredTypes()` lists types with a
-  transport. Providers with incoming webhooks on a fixed host (Slack, Google Chat) only write a
-  formatter: `createFixedHostChatTransport({ rule, format })` (`chat-webhook.transport.ts`) does
-  the URL rule, guarded fetch and `postJson`; `truncateText` (`chat-format.ts`) is shared for
-  provider length limits.
+  in the composition root (`$modules/notifications/index.ts`); all three are registered, and tests use `FakeChatTransport`. 
+  `canCreateType` (service option) switches a built type off: Slack needs `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`
+  (`slackConnectService.isConfigured()`), and Google Chat needs `GOOGLE_CHAT_ENABLED=true`
+  (`isGoogleChatEnabled()`, read on every call, in `src/modules/notifications/infrastructure/config/google-chat.config.ts`; 
+  disabled by default and requires a restart to toggle). While a type is off, creating it is refused (`type_disabled`) and 
+  it is left out of the new channel type picker; its existing channels count as disconnected (`integration_disabled`: they 
+  deliver nothing, alerts can't add them, `channel_disconnected`, and alerts whose only destination they are show as paused) 
+  until the variables are back. Nothing is written when a type is switched off. `availableTypes()` lists types that can be 
+  created (transport registered and type enabled, organization-only), while `registeredTypes()` lists types with a transport.
+  Providers with incoming webhooks on a fixed host (Slack, Google Chat) only write a formatter:
+  `createFixedHostChatTransport({ rule, format })` (`chat-webhook.transport.ts`) does the URL rule, guarded fetch
+  and `postJson`; `truncateText` (`chat-format.ts`) is shared for provider length limits.
 
   UI components (`#lib/components/notifications/`): `IntegrationsSection` (integration cards with
   status and install/setup links), `ChannelForm` (create/edit modal), `ChannelList` (list with
@@ -425,7 +432,9 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   It is computed, never stored. When an organization removes its last Slack workspace (`removeSlackWorkspace()`),
   `disableForIntegration()` disables all enabled Slack channels with `disabledReason: 'integration'`; when Slack
   is installed again, `restoreForIntegration()` enables only those back (ones manually disabled or failed stay
-  as they are). `deliver()` only sends to `connected` channels, the views (`toView()`, alert channel options)
+  as they are). Similarly, when the Google Chat app is removed from a space, channels for that space are disabled
+  with `disabledReason: 'integration'`, and when the app is added back, only those channels are restored.
+  `deliver()` only sends to `connected` channels, the views (`toView()`, alert channel options)
   carry it, and the settings list badges `integration_disabled`.
 
 - Paused alerts and delivery status: `alertDelivery()` (`#lib/alerts/delivery.ts`, shared with the
@@ -522,8 +531,61 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   ```
 
   Then open `https://localhost:5173` and register `https://localhost:5173/notifications/slack/callback`
-  in the test Slack app. See `.env.example` for details.
+  in the test Slack app. The dev server automatically accepts quick Cloudflare tunnels (`*.trycloudflare.com`);
+  to use other tunnel hosts (a named tunnel on your own domain), list them in `DEV_ALLOWED_HOSTS`
+  (comma-separated, e.g., `myapp.example.com`). See `.env.example` for details.
 
+- Google Chat (`#lib/server/infra/notifications/google-chat/`, #98): Incoming Webhook of a space,
+  unsigned. `validateGoogleChatWebhookUrl()` adds to the fixed-host rule (`chat.googleapis.com`) the
+  exact shape `/v1/spaces/<space>/messages` with `key` and `token` (only `threadKey` /
+  `messageReplyOption` may also be there). `buildGoogleChatPayload()` builds Cards v2 (`cardsV2`):
+  header (alert, summary or event label; plain text), a section with organization, location and date
+  (UTC), a `Changes` section, the fields as `decoratedText` (up to 30), "View in GitOps" button and
+  the note. Card text values are escaped with `escapeGoogleChatHtml()` (Google Chat parses a small
+  HTML subset) and the `text` fallback swaps `<`/`>` for look-alikes so data can't mention
+  (`<users/all>`) or link. Messages of an alert share a thread (`threadKey=gitops-alert-<id>`,
+  `REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD`).
+  
+  Google Chat is off by default: a GitOps admin enables it with `GOOGLE_CHAT_ENABLED=true` (environment
+  variable, restart required) and then each organization can create Google Chat channels from their alert settings
+  with an Incoming Webhook URL from a space (space name → Apps & integrations → Webhooks → Add webhook).
+  When disabled, existing channels are disconnected and alerts that only post to them are paused; they come back on
+  when it is enabled again. The admin page `/gitops-settings/google-chat` (links from IntegrationsSection card when
+  Google Chat is registered but not enabled, for `cluster-admin` only) shows the status and setup instructions.
+- Google Chat app (`googleChatAppService` in `$modules/notifications`): optional, needs
+  `GOOGLE_CHAT_ENABLED` plus `GOOGLE_CHAT_APP_CREDENTIALS` (service account JSON key: path, JSON or
+  base64) and `GOOGLE_CHAT_APP_PROJECT_NUMBER` (`readGoogleChatAppConfig()`; only one set or an
+  unreadable key counts as not configured). A channel's destination is then either a webhook URL
+  or a space name (`spaces/…`, shown unmasked: not a secret) that `GoogleChatApiClient` posts to
+  with an app token (`chat.bot`, JWT bearer grant, cached). `POST /api/google-chat/events` (no
+  session, CSRF exempt, allowed in `hooks.server.ts`) checks Google's bearer token with
+  `GoogleChatRequestVerifier` (project number audience from `chat@system.gserviceaccount.com`, or
+  endpoint URL audience as a Google ID token of that account) and answers: in a space, how to
+  connect it; in a direct message, a signed 10-minute link to `/notifications/google-chat/link`
+  (needs a session, returnable after login) that links the Chat user (`authProviders` entry
+  `google-chat` = numeric user id). **A space can only become a destination for a member of it**:
+  `canUseSpace()` asks Google (`spaces.members.get` with the user's linked Chat id, or their Google
+  sign-in `sub`) on every create or destination change in `#lib/server/notifications/channels.ts`
+  (`space_not_allowed`; API keys without a user can't). The new channel modal lists the caller's
+  spaces where the app is too (`spacesFor()`, cached 1 min) and `connectGoogleChatSpaces` creates
+  one channel per picked space. Removing the app from a space (`REMOVED_FROM_SPACE`) disables its
+  channels in every organization (`disableDestination()`, reason `integration`), and adding it back
+  (`ADDED_TO_SPACE`) restores them. Slash command `/gitops` (registered in the Chat API
+  configuration; any command id; slash command events or `APP_COMMAND`): `login` (the link, private),
+  `status` (linked account and the organizations, only visible ones, where the space is connected)
+  and `channel` (in a space: a dialog with name, language and the organizations where the linked
+  user has `organization:notifications:create` and the space is not connected yet; the submission
+  is checked again and creates the channel through `connectGoogleChatSpaceAs()` in
+  `#lib/server/notifications/channels.ts`, as that user, then posts the test message). Replies to
+  commands are private (`privateMessageViewer`). The app must be a classic Chat app, **not** a
+  Workspace add-on (a console checkbox fixed at the first save): add-on requests are signed by
+  `service-<project number>@gcp-sa-gsuiteaddons…` and use another event format, and are refused
+  (logged as `[google-chat] request refused` with the token's issuer, audience and email). The
+  integration card is `disabled` until the app is active, `installed` while the organization has
+  a space channel not disabled by the app's removal, `available` otherwise. In dev behind a tunnel,
+  `rememberDevOrigin()` keeps `ORIGIN` when the request's host is its host (the tunnel serves
+  http), so signed audiences and links stay https; `vite.config.ts` allows `*.trycloudflare.com`
+  and `DEV_ALLOWED_HOSTS`.
 - `ChannelMessage` (built by `buildAlertChannelMessage(input, locale)`): `fields` leave out what
   the message says elsewhere: `occurredAt`, `location` (project or organization, and any field with
   that name), and `changedFields` when `changes` (translated label + before/after) exists.

@@ -35,8 +35,11 @@ ejecución. SAML es configuración solo.
 - Playwright para tests e2e de RBAC (`e2e/`)
 
 Las variables de entorno se declaran en `src/env.ts` y se documentan en `.env.example`; Google SSO usa las
-`GOOGLE_SSO_*` descritas arriba, "Add to Slack" usa `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` y el comando
-`/gitops` también necesita `SLACK_SIGNING_SECRET` (opcionales).
+`GOOGLE_SSO_*` descritas arriba, "Add to Slack" usa `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`, el comando
+`/gitops` de Slack también necesita `SLACK_SIGNING_SECRET`, y los canales de Google Chat necesitan
+`GOOGLE_CHAT_ENABLED=true` (desactivado por defecto, requiere reinicio). La app opcional de Google Chat también
+necesita `GOOGLE_CHAT_APP_CREDENTIALS` y `GOOGLE_CHAT_APP_PROJECT_NUMBER`. En desarrollo, `DEV_ALLOWED_HOSTS`
+(comma-separated) lista otros hosts de tunnel además de Cloudflare Quick Tunnels.
 
 Comandos:
 
@@ -120,20 +123,41 @@ tambien usuarios con acceso solo a proyectos bajo la organización (ven el overv
 **Alertas, destinatarios externos y canales de notificación:** `organization:alerts:read|update` y
 `project:alerts:read|update` gestionan alertas por eventos; `organization:notifications:read|update`
 gestionan destinatarios externos y canales. El módulo `$modules/notifications` maneja dominios permitidos,
-canales de notificación (webhook, Slack, Google Chat), verificación y desuscripción.
+canales de notificación (webhook, Slack, Google Chat), verificación y desuscripción. Los tipos de canal están
+disponibles solo cuando están registrados (transport presente) y habilitados: Slack necesita credenciales OAuth
+(`SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`), Google Chat necesita `GOOGLE_CHAT_ENABLED=true`.
+Cuando un tipo está deshabilitado, sus canales existentes no entregan nada y las alertas que solo usan esos canales
+quedan pausadas hasta que se habilite. **Google Chat está desactivado por defecto** (requiere reinicio de GitOps).
 
 **Conexión de canales:** `ChannelConnection` (`#lib/notifications/channel-connection.ts`) describe si un
 canal entrega ahora o por qué no:
 - `connected`: entregable
 - `disabled`: deshabilitado manualmente
 - `failures`: auto-deshabilitado tras 20 fallos consecutivos
-- `integration_disabled`: su tipo está apagado en el entorno (Slack sin `SLACK_CLIENT_ID`/`SECRET`), o la
-  organización lo desconectó (ej: último workspace de Slack removido)
+- `integration_disabled`: su tipo está apagado en el entorno (Slack sin credenciales, Google Chat sin `GOOGLE_CHAT_ENABLED`),
+  o la organización lo desconectó (ej: último workspace de Slack removido, app removida de un espacio de Chat)
 - `unavailable`: sin transport
 
-Cuando se remueve el último workspace de Slack, `disableForIntegration()` deshabilita todos los canales Slack
-habilitados con `disabledReason: 'integration'`; al reinstalar Slack, `restoreForIntegration()` re-habilita solo
-esos (manuales o fallos quedan como estaban).
+Cuando se remueve el último workspace de Slack, se deshabilitan sus canales (`disabledReason: 'integration'`);
+al reinstalar, se re-habilitan. Igual ocurre cuando el app de Google Chat se remueve/añade de un espacio.
+
+**Google Chat:** Canales con Incoming Webhook de un espacio. El admin de GitOps habilita con `GOOGLE_CHAT_ENABLED=true`
+(deshabilitado por defecto, requiere reinicio). Luego, en cada espacio de Chat: nombre del espacio → Apps & integraciones →
+Webhooks → Añadir webhook, copiar URL `https://chat.googleapis.com/v1/spaces/…/messages?…`, crear canal en GitOps con esa URL.
+Los mensajes son Cards v2 con encabezado (alerta, resumen), ubicación (Org/Proyecto), fecha (UTC), cambios (si es evento update),
+campos y botón "Ver en GitOps" (cuando `ORIGIN` está configurado). Los mensajes de una alerta se agrupan en un thread (`threadKey`).
+El tipo se valida contra la URL (`validateGoogleChatWebhookUrl()`); 4xx no se reintenta y muestran como último error del canal.
+
+**App opcional de Google Chat:** Permite elegir espacios en la UI en lugar de pegar URLs. Requiere `GOOGLE_CHAT_ENABLED=true`
+más `GOOGLE_CHAT_APP_CREDENTIALS` (ruta/JSON/base64 de la JSON key de service account) y `GOOGLE_CHAT_APP_PROJECT_NUMBER`. Un admin:
+(1) configura en Google Cloud (Chat API → Configuration, endpoint `<ORIGIN>/api/google-chat/events`), (2) establece las variables
+y reinicia GitOps. Luego cada persona: (1) envía DM al app de Chat y abre el link para vincular su cuenta a su usurio de GitOps,
+(2) añade el app a espacios desde la UI del espacio, (3) crea canales desde **Nuevo canal → Google Chat** (lista espacios del usuario).
+Comando `/gitops` en Chat (registrar en Chat API → Configuration): `login` (link para vincular), `channel` (dialog nombre/idioma/org para
+conectar espacio), `status` (cuenta vinculada y espacios conectados). Un espacio solo puede conectarse por un miembro suyo
+(`canUseSpace()` verifica en Google en cada operación). Remover el app de un espacio deshabilita sus canales (`disabledReason:
+'integration'`); añadirlo de nuevo los restaura. Endpoint `POST /api/google-chat/events` sin sesión verifica bearer token de Google
+y responde con links signados o eventos de acción.
 
 **Alertas pausadas:** `alertDelivery()` (`#lib/alerts/delivery.ts`, compartido cliente/servidor) dice si una
 alerta es `live` (tiene recipients de email o ≥1 canal conectado) o `paused` (solo canales desconectados):
@@ -145,13 +169,15 @@ En `/org/<org>/settings/alerts/settings` se abre un modal (`AlertSettingsPanel`)
 (**Integraciones** / **Canales** / **Email externo**):
 
 - **Integraciones:** Muestra estado de Slack: `available` si está configurado (`SLACK_CLIENT_ID` /
-  `SLACK_CLIENT_SECRET`), `disabled` si falta alguno o `SLACK_SIGNING_SECRET`. El comando `/gitops`
-  se instala solo si ambos están configurados. Google Chat es `coming_soon`.
+  `SLACK_CLIENT_SECRET`), `disabled` si falta alguno o `SLACK_SIGNING_SECRET`; comando `/gitops` requiere
+  todos tres. Google Chat es `enabled` si `GOOGLE_CHAT_ENABLED=true`, `disabled` si no está configurado.
 - **Canales:** Organizaciones crean canales (`NotificationChannelEntity` en GitDB) aquí; proyectos
-  usan los canales de su organización (#119). Webhook se firma con `whsec_…` (mostrado una sola
-  vez), resuelve DNS rechazando IPs privadas, 20 fallos = auto-deshabilita. Slack: Incoming Webhook,
-  Block Kit, URL `https://hooks.slack.com/services/…` solo. **Add to Slack** cuando credenciales
-  están configuradas. Los canales muestran badge de `integration_disabled` si su tipo está apagado.
+  usan los canales de su organización (#119). Tipos disponibles: Webhook (firma con `whsec_…` mostrado una sola
+  vez, resuelve DNS rechazando IPs privadas, 20 fallos = auto-deshabilita), Slack (Incoming Webhook, Block Kit, 
+  URL `https://hooks.slack.com/services/…` solo, **Add to Slack** cuando credenciales están configuradas), 
+  Google Chat (Incoming Webhook de espacio, Cards v2, URL `https://chat.googleapis.com/v1/spaces/…/messages?…` solo, 
+  disponible solo con `GOOGLE_CHAT_ENABLED=true`). Los canales muestran badge de `integration_disabled` si su tipo 
+  está apagado (Slack sin credenciales, Google Chat sin `GOOGLE_CHAT_ENABLED`).
 - **Email externo:** Dominios permitidos y gestión de destinatarios externos (`pending` → `verified`
   → `unsubscribed` o `blocked`); template sin campos `sensitive` ni links.
 
@@ -167,7 +193,9 @@ cuenta y canales por cada org visible. Rutas de Slack usan CSRF firmado.
 Proyectos no tienen settings de notificación propios: muestran un "?" que dice dónde se gestionan,
 y `/org/<org>/projects/<slug>/settings/alerts/settings` redirige a la organización (404 sin acceso).
 
-Desarrollo con HTTPS para Slack OAuth: `DEV_HTTPS=true` con certs en `.certs/`.
+Desarrollo con HTTPS para OAuth (Slack/Google Chat): `DEV_HTTPS=true` con certs en `.certs/`.
+Para tunnels Cloudflare y otros hosts personalizados en desarrollo, listar en `DEV_ALLOWED_HOSTS`
+(comma-separated, ej: `myapp.example.com`).
 
 Al crear una organización (vía bootstrap o `/gitops-settings`), se llama automáticamente a
 `roleService.createDefaultOrganizationRoles()`. Al crear un proyecto, se llama a

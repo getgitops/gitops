@@ -76,7 +76,8 @@
       "alerts": "Alertas",
       "monitors": "Monitores",
       "projectDashboard": "Dashboard",
-      "stateIac": "State IaC"
+      "stateIac": "State IaC",
+      "googleChat": "Google Chat"
     },
     "whatsNew": "Ver novedades"
   },
@@ -464,6 +465,29 @@
       "commandsOff": "Falta SLACK_SIGNING_SECRET",
       "commandsHelp": "Con el Signing Secret, cada organización instala la app desde sus ajustes de canales y conecta canales desde Slack con /gitops. Slack envía los comandos a esta instalación, que tiene que ser accesible desde internet.",
       "step4": "Para /gitops, copia también el Signing Secret (Basic Information → App Credentials) a SLACK_SIGNING_SECRET. El manifest ya registra el comando y la URL de interactividad:"
+    },
+    "googleChat": {
+      "title": "Google Chat",
+      "description": "Canales de alertas que publican en espacios de Google Chat mediante Incoming Webhooks.",
+      "statusTitle": "Estado en esta instalación",
+      "enabled": "Activado",
+      "disabled": "Desactivado",
+      "enabledHelp": "Las organizaciones pueden crear canales de Google Chat y usarlos en sus alertas.",
+      "disabledHelp": "No se pueden crear canales de Google Chat. Los que ya existen no publican nada y las alertas que solo publican en Google Chat quedan pausadas.",
+      "setupTitle": "Cómo activarlo",
+      "step1": "Añade la variable de entorno al servidor y reinícialo:",
+      "step2": "En Google Chat, abre el espacio: nombre del espacio → Apps e integraciones → Webhooks → Añadir webhook, y copia su URL.",
+      "step3": "En GitOps, en los ajustes de alertas de la organización → Canales → Nuevo canal → Google Chat, pega la URL.",
+      "disableNote": "Al desactivarlo (quitando la variable o con GOOGLE_CHAT_ENABLED=false) los canales existentes no se borran: se reactivan solos al volver a activarlo.",
+      "appTitle": "App de Google Chat (opcional)",
+      "appConfigured": "Configurada",
+      "appInvalid": "Configuración no válida",
+      "appNotConfigured": "Sin configurar",
+      "appHelp": "Con la app de GitOps en Google Chat no hace falta copiar webhooks: se añade la app a un espacio, se escribe a la app para vincular la cuenta y el espacio se elige desde GitOps. Necesita la clave JSON de la cuenta de servicio y el número del proyecto de Google Cloud; en la configuración de la app pon esta URL como extremo HTTP.",
+      "appProject": "Proyecto de Google Cloud: {project}",
+      "appEndpoint": "URL del extremo HTTP de la app",
+      "appCommand": "Comando: en la configuración de la app, en Comandos, añade un comando con barra llamado /gitops (cualquier ID). Ofrece /gitops channel, /gitops status y /gitops login.",
+      "appAddonWarning": "Importante: al crear la configuración de la app en Google Cloud, desmarca «Crear esta app de Chat como complemento de Google Workspace» antes de guardar por primera vez; después no se puede cambiar y GitOps no admite el modo complemento. Audiencia de autenticación: número de proyecto."
     }
   },
   "org": {
@@ -2571,7 +2595,9 @@
       "slack_no_webhook": "Slack no devolvió el webhook del canal: la app de Slack necesita el scope incoming-webhook.",
       "slack_wrong_workspace": "La conexión se completó en otro workspace o con otro usuario de Slack. Hazlo con la cuenta que escribió /gitops channel.",
       "type_disabled": "Este tipo de canal está desactivado en esta instalación.",
-      "project_channels_unsupported": "Los canales se configuran en la organización; las alertas de los proyectos usan los de su organización."
+      "project_channels_unsupported": "Los canales se configuran en la organización; las alertas de los proyectos usan los de su organización.",
+      "space_not_allowed": "No eres miembro de ese espacio de Google Chat o la app GitOps no está en él.",
+      "app_not_configured": "La app de Google Chat no está configurada en esta instalación."
     },
     "link": {
       "invalid": "Este enlace no es válido o ya se ha usado.",
@@ -2678,7 +2704,17 @@
       "slackAppRemovedToast": "Workspace desconectado",
       "new": "Nuevo canal",
       "newDescription": "Un destino donde pueden publicar las alertas de la organización y de todos sus proyectos.",
-      "integrationDisabled": "Desconectado: integración desactivada"
+      "integrationDisabled": "Desconectado: integración desactivada",
+      "googleChatHelp": "URL de un Incoming Webhook de Google Chat (https://chat.googleapis.com/v1/spaces/…/messages?key=…&token=…). Créalo en el espacio: nombre del espacio → Apps e integraciones → Webhooks → Añadir webhook. Los avisos de una misma alerta se agrupan en un hilo.",
+      "googleChatSpacesTitle": "Espacios de Google Chat",
+      "googleChatSpacesDescription": "Espacios donde estáis tú y la app GitOps. Se crea un canal por espacio.",
+      "googleChatUnlinked": "Para elegir tus espacios, vincula tu cuenta: escribe a la app GitOps por mensaje directo en Google Chat y abre el enlace que te responde.",
+      "googleChatSpacesError": "No se pudo consultar Google Chat. Inténtalo de nuevo en un momento.",
+      "googleChatNoSpaces": "No hay espacios disponibles: añade la app GitOps a un espacio del que seas miembro (nombre del espacio → Apps e integraciones → Añadir apps).",
+      "googleChatAlreadyConnected": "Ya conectado",
+      "googleChatConnect": "Conectar espacios",
+      "googleChatConnected": "Espacios conectados: {count}",
+      "googleChatManual": "o pega la URL de un Incoming Webhook"
     },
     "slackApp": {
       "notInstalled": "Este workspace de Slack no está conectado a GitOps. Un administrador de la organización tiene que pulsar *Instalar en Slack* en GitOps (Ajustes → Alertas → Ajustes → Canales).",
@@ -2754,11 +2790,57 @@
       "setupHint": "La integración no está configurada en esta instalación.",
       "descriptions": {
         "slack": "Conecta canales desde Slack con /gitops login y /gitops channel.",
-        "google-chat": "Conecta espacios de Google Chat a las alertas."
+        "google-chat": "Publica alertas en espacios de Google Chat mediante sus Incoming Webhooks."
       },
       "disabled": "Desactivado",
       "askAdmin": "No está configurada en esta instalación. Pide a un administrador de GitOps que la configure.",
-      "connectedToInactive": "{name} (inactivo hasta que se configure)"
+      "connectedToInactive": "{name} (inactivo hasta que se configure)",
+      "setupLink": "Configurarlo",
+      "availableHints": {
+        "google-chat": "Añade la app GitOps a un espacio de Google Chat y conéctalo con /gitops channel o desde Canales → Nuevo canal."
+      }
+    },
+    "googleChatApp": {
+      "disabled": "Google Chat está desactivado en esta instalación de GitOps.",
+      "spaceHelp": "Hola, soy GitOps. Para recibir alertas en este espacio, un miembro lo conecta en GitOps: ajustes de alertas de la organización → Canales → Nuevo canal → Google Chat. Si aún no has vinculado tu cuenta, escríbeme por mensaje directo.",
+      "alreadyLinked": "Tu cuenta de Google Chat ya está vinculada a {username} en GitOps. Añádeme a un espacio y conéctalo desde los ajustes de alertas de la organización.",
+      "linkLabel": "Vincular cuenta",
+      "noOrigin": "GitOps no tiene configurada su URL pública (ORIGIN): pide a un administrador que la configure.",
+      "help": "Comandos de GitOps:\n• /gitops channel: conecta este espacio como canal de alertas.\n• /gitops status: tu cuenta vinculada y en qué organizaciones está conectado este espacio.\n• /gitops login: vincula tu cuenta de Google Chat con GitOps.",
+      "spaceOnly": "Usa /gitops channel dentro del espacio que quieres conectar, no en un mensaje directo.",
+      "notLinked": "Antes vincula tu cuenta: escribe /gitops login (o escríbeme por mensaje directo) y abre el enlace.",
+      "alreadyConnected": "Este espacio ya está conectado en todas las organizaciones donde puedes crear canales.",
+      "noOrganizations": "No tienes permiso para crear canales en ninguna organización de GitOps (organization:notifications:create).",
+      "channelIntro": "Conecta «{space}» como canal de alertas de GitOps: elige la organización, el nombre y el idioma.",
+      "channelButton": "Conectar este espacio",
+      "dialog": {
+        "title": "Conectar espacio a GitOps",
+        "name": "Nombre del canal en GitOps",
+        "locale": "Idioma de los mensajes",
+        "organization": "Organización",
+        "submit": "Conectar",
+        "badOrganization": "Elige una organización de la lista.",
+        "failed": "No se pudo conectar el espacio: {error}",
+        "connected": "Espacio conectado a {organization}. Ya puedes usarlo en sus alertas."
+      },
+      "status": {
+        "notLinked": "Tu cuenta de Google Chat no está vinculada a GitOps. Escribe /gitops login para vincularla.",
+        "linked": "Vinculado a {username} en GitOps.",
+        "connected": "Este espacio está conectado en: {organizations}.",
+        "notConnected": "Este espacio no está conectado en ninguna organización que puedas ver.",
+        "off": "desactivado"
+      },
+      "linkPromptText": "Para vincular tu cuenta de Google Chat con GitOps, pulsa el botón (el enlace caduca en 10 minutos)."
+    },
+    "googleChatLink": {
+      "title": "Vincular Google Chat",
+      "question": "¿Vincular el usuario de Google Chat {chatUser} con tu cuenta de GitOps {username}? Podrás conectar como canales de alertas los espacios de los que seas miembro.",
+      "confirm": "Vincular cuenta",
+      "done": "Cuenta vinculada. Ya puedes elegir tus espacios en Nuevo canal → Google Chat.",
+      "errors": {
+        "invalid": "El enlace no es válido o ha caducado. Vuelve a escribir a la app GitOps en Google Chat.",
+        "taken": "Ese usuario de Google Chat ya está vinculado a otra cuenta de GitOps."
+      }
     }
   },
   "stateIac": {

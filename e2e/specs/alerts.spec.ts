@@ -110,13 +110,18 @@ test.describe('project alerts', () => {
     await wizard.getByRole('button', { name: /Destinos/ }).click();
     const channels = wizard.getByTestId('alert-channels');
     await expect(channels.getByRole('checkbox', { name: /^Email/ })).toBeEnabled();
-    for (const type of ['slack', 'google-chat', 'webhook']) {
+    for (const type of ['slack', 'webhook']) {
       const card = channels.locator(`[data-channel-type="${type}"]`);
       await expect(card.getByRole('checkbox')).toBeDisabled();
       await expect(card).toContainText('No configurado');
       // channels are the organization's: a project admin has no settings to open from here
       await expect(card.getByRole('link', { name: 'Configurar' })).toHaveCount(0);
     }
+
+    const googleChatType = channels.locator('[data-channel-type="google-chat"]');
+    await expect(googleChatType.getByRole('checkbox')).toBeDisabled();
+    await expect(googleChatType.getByTestId('channel-type-disconnected')).toBeVisible();
+    await expect(googleChatType.getByRole('link', { name: 'Reconectar' })).toHaveCount(0);
 
     const targets = wizard.getByLabel('Destinatarios');
     await targets.fill('ops@example.com');
@@ -263,8 +268,14 @@ test.describe('organization alerts', () => {
     await expect(slack.getByTestId('app-disabled-hint')).toContainText(
       'Pide a un administrador de GitOps',
     );
+    // no GOOGLE_CHAT_ENABLED either: disabled, nothing to install, ask an admin
     const googleChat = dialog.locator('[data-testid="app-card"][data-app="google-chat"]');
-    await expect(googleChat.getByTestId('app-status')).toHaveText('Próximamente');
+    await expect(googleChat).toHaveAttribute('data-status', 'disabled');
+    await expect(googleChat.getByTestId('app-status')).toHaveText('Desactivado');
+    await expect(googleChat.getByTestId('app-setup')).toHaveCount(0);
+    await expect(googleChat.getByTestId('app-disabled-hint')).toContainText(
+      'Pide a un administrador de GitOps',
+    );
   });
 
   test('organization admins manage the channels every project of the organization uses', async ({
@@ -292,8 +303,8 @@ test.describe('organization alerts', () => {
     let modal = await newChannel();
     const types = modal.getByTestId('channel-type-cards');
     await expect(types.getByRole('radio', { name: /Slack/ })).toBeEnabled();
-    await expect(types.getByRole('radio', { name: /Google Chat/ })).toBeDisabled();
-    await expect(types.locator('[data-channel-type="google-chat"]')).toContainText('Próximamente');
+    // switched off in this installation (no GOOGLE_CHAT_ENABLED): not offered at all
+    await expect(types.locator('[data-channel-type="google-chat"]')).toHaveCount(0);
     await expect(types.getByRole('radio', { name: /Webhook/ })).toBeChecked();
     await modal.getByLabel('Nombre', { exact: true }).fill('SIEM e2e');
     await modal.getByLabel('URL del webhook').fill('https://receiver.example.com/gitops');

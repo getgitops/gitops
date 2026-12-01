@@ -4,6 +4,7 @@ import {
   SLACK_CALLBACK_PATH,
   SlackConnectError,
   buildChannelTestMessage,
+  googleChatAppService,
   notificationChannelService,
   slackAppService,
   slackConnectService,
@@ -18,6 +19,7 @@ import { runWithActor } from '#lib/server/request-context';
 import { organizationService } from '#modules/organization';
 import { projectService } from '#modules/projects';
 import { absoluteUrl, type ChatChannelType } from '#lib/server/infra/notifications';
+import { isGoogleChatSpaceName } from '#lib/server/infra/notifications/google-chat/google-chat.transport';
 import { actorFor, callerCan, contextOf, type AlertLocals } from '#lib/server/alerts/access';
 
 export type ChannelAction = 'read' | 'create' | 'update' | 'delete';
@@ -37,6 +39,30 @@ export function canManageChannels(
   action: ChannelAction,
 ): Promise<boolean> {
   return callerCan(locals, `${location.scope}:notifications:${action}`, contextOf(location));
+}
+
+const spaceNotAllowed = {
+  ok: false as const,
+  status: 400,
+  error: 'Invalid channel',
+  errors: { destination: 'space_not_allowed' },
+};
+
+/**
+ * A Google Chat space as a destination (posted to by the GitOps Chat app): the caller must be a
+ * member of the space, and so must the app, both checked with Google. A space name is not a
+ * secret, so without this anyone allowed to create channels could post into any space of the app.
+ * Project API keys have no Google identity: they can't.
+ */
+async function spaceAllowed(
+  locals: AlertLocals,
+  type: unknown,
+  destination: unknown,
+): Promise<boolean> {
+  if (type !== 'google-chat' || !isGoogleChatSpaceName(destination)) return true;
+  const userId = locals.apiKey ? locals.apiKey.userId : locals.user?.id;
+  if (!userId) return false;
+  return googleChatAppService.canUseSpace(userId, destination.trim());
 }
 
 function failure(error: unknown): ChannelResult<never> {
@@ -117,6 +143,7 @@ export async function createChannel(
   if (!(await canManageChannels(locals, location, 'create'))) return forbidden;
   const actor = actorFor(locals);
   if (!actor) return forbidden;
+  if (!(await spaceAllowed(locals, input.type, input.destination))) return spaceNotAllowed;
   try {
     const issued = await notificationChannelService.create(location, input, actor.userId);
     return { ok: true, status: 201, data: withSecret(issued) };
@@ -154,9 +181,11 @@ export async function updateChannel(
   const loaded = await loadAuthorized(locals, id, 'update');
   if (!loaded.ok) return loaded;
   try {
-    // the type can't change: a different provider is a different channel
     const { type: _type, ...changes } = input;
     void _type;
+    if (!(await spaceAllowed(locals, loaded.data.type, changes.destination))) {
+      return spaceNotAllowed;
+    }
     const channel = await notificationChannelService.update(id, changes);
     return { ok: true, status: 200, data: notificationChannelService.toView(channel) };
   } catch (error) {
@@ -187,12 +216,7 @@ async function describeLocation(location: ChannelLocation) {
     ? await projectService.getProject(location.projectId).catch(() => null)
     : null;
   const where = project?.name ?? organization?.name ?? 'GitOps';
-  const path =
-    organization && project
-      ? `/org/${organization.slug}/projects/${project.slug}/settings/notifications`
-      : organization
-        ? `/org/${organization.slug}/settings/notifications`
-        : null;
+  const path = organization ? `/org/${organization.slug}/settings/alerts/settings` : null;
   return { where, link: absoluteUrl(path) };
 }
 
@@ -213,6 +237,44 @@ export async function testChannel(
 }
 
 /** Redirect URL of "Add to Slack" for the origin the browser is on (registered in the Slack app). */
+/**
+ * `/gitops channel` in Google Chat: creates the channel of a space for the linked GitOps user,
+ * as that user (permission and space membership checked like any other create), and posts the
+ * test message so the space sees it works.
+ */
+export async function connectGoogleChatSpaceAs(
+  userId: string,
+  organizationId: string,
+  input: { name: string; space: string; locale: string },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await authService.sessionUserById(userId);
+  if (!user || user.disabled) return { ok: false, error: 'Forbidden' };
+  const userLocals: AlertLocals = { user };
+  const actor = {
+    name: user.username,
+    email: user.email || `${user.username}@gitops.local`,
+    userId: user.id,
+  };
+  return runWithActor(actor, async () => {
+    const created = await createChannel(
+      userLocals,
+      { scope: 'organization', organizationId, projectId: null },
+      {
+        type: 'google-chat',
+        name: input.name,
+        destination: input.space,
+        locale: input.locale,
+        enabled: true,
+      },
+    );
+    if (!created.ok) {
+      return { ok: false as const, error: Object.values(created.errors ?? {})[0] ?? created.error };
+    }
+    await testChannel(userLocals, created.data.id).catch(() => undefined);
+    return { ok: true as const };
+  });
+}
+
 export function slackRedirectUri(origin: string): string {
   return `${origin}${SLACK_CALLBACK_PATH}`;
 }

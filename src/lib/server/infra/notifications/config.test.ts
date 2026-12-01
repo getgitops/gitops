@@ -155,4 +155,12 @@ describe('public origin of email links', () => {
       'http://localhost:5173/notifications/verify?token=t',
     );
   });
+
+  it('keeps the https of ORIGIN behind a tunnel that serves the same host over http', () => {
+    process.env.ORIGIN = 'https://tunnel.trycloudflare.com';
+    rememberDevOrigin('http://tunnel.trycloudflare.com');
+    expect(absoluteUrl('/api/google-chat/events')).toBe(
+      'https://tunnel.trycloudflare.com/api/google-chat/events',
+    );
+  });
 });

@@ -1,11 +1,16 @@
 import type { Cookies } from '@sveltejs/kit';
 
-/** Where to land after signing in, for links that need a session (`/gitops login`, the OAuth consent). */
 export const RETURN_TO_COOKIE = 'gitops_return_to';
+
 const RETURN_TO_TTL_SECONDS = 10 * 60;
-/** Only these pages ask to come back after the login; everything else lands on `/` as always. */
+
 export const OAUTH_AUTHORIZE_PATH = '/oauth/authorize';
-const RETURNABLE_PATHS = ['/notifications/slack/link', OAUTH_AUTHORIZE_PATH];
+
+const RETURNABLE_PATHS = [
+  '/notifications/slack/link',
+  '/notifications/google-chat/link',
+  OAUTH_AUTHORIZE_PATH,
+];
 
 /** A same-origin path of `RETURNABLE_PATHS` (with its query), or `null`. */
 export function safeReturnPath(value: string | undefined | null): string | null {

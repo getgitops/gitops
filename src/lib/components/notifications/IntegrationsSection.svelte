@@ -1,8 +1,8 @@
 <!--
-  Integraciones de la organización con proveedores de chat (la app de Slack de GitOps y, más
-  adelante, Google Chat): una tarjeta por proveedor con su estado. Una integración sin configurar
-  en esta instalación (variables SLACK_*) sale desactivada; los workspaces ya conectados se siguen
-  listando y se pueden desconectar.
+  Integraciones de la organización con proveedores de chat (la app de Slack de GitOps y Google
+  Chat): una tarjeta por proveedor con su estado. Una integración sin configurar en esta
+  instalación (variables SLACK_*, GOOGLE_CHAT_ENABLED) sale desactivada; los workspaces de Slack
+  ya conectados se siguen listando y se pueden desconectar.
 -->
 <script lang="ts">
   import { enhance } from '$app/forms';
@@ -183,12 +183,16 @@
               {$_('notifications.apps.install')}
             </button>
           </form>
+        {:else if app.status === 'available' && !installAction}
+          <p class="k-help mt-auto" data-testid="app-available-hint">
+            {$_(`notifications.apps.availableHints.${app.provider}`)}
+          </p>
         {:else if app.status === 'disabled'}
           <p class="k-help mt-auto" data-testid="app-disabled-hint">
             {#if app.setupPath}
               {$_('notifications.apps.setupHint')}
               <a href={app.setupPath} class="text-brand-400 hover:underline" data-testid="app-setup"
-                >{$_('notifications.channels.slackSetupLink')}</a
+                >{$_('notifications.apps.setupLink')}</a
               >
             {:else}
               {$_('notifications.apps.askAdmin')}

@@ -79,7 +79,23 @@ type GlobalWithDevOrigin = typeof globalThis & { [DEV_ORIGIN_KEY]?: string };
 
 export function rememberDevOrigin(origin: string): void {
   if (!import.meta.env.DEV) return;
-  (globalThis as GlobalWithDevOrigin)[DEV_ORIGIN_KEY] = origin;
+  (globalThis as GlobalWithDevOrigin)[DEV_ORIGIN_KEY] = preferConfiguredOrigin(origin);
+}
+
+/**
+ * Behind a tunnel or proxy the dev server sees `http://<public host>` while the public origin is
+ * `https://<public host>` (what Google Chat signs its requests for, what links must use): when
+ * the request's host is the one of `ORIGIN`, `ORIGIN` wins.
+ */
+function preferConfiguredOrigin(origin: string): string {
+  const configured = value('ORIGIN');
+  if (!configured) return origin;
+  try {
+    const wanted = new URL(configured);
+    return new URL(origin).host === wanted.host ? wanted.origin : origin;
+  } catch {
+    return origin;
+  }
 }
 
 export function resetDevOrigin(): void {
