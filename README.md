@@ -271,8 +271,10 @@ Webhook of a Google Chat space: a header with the alert name and the summary, wh
 the date (UTC), the **Changes** of update events, the remaining event fields and a **View in
 GitOps** button when `ORIGIN` is set. The messages of one alert are grouped in a thread of the space
 (`threadKey`, falling back to a new thread). Google Chat is off by default: a GitOps admin enables it
-for the whole installation with `GOOGLE_CHAT_ENABLED=true` (see **GitOps Settings → Google Chat**)
-and restarts GitOps. Then, for each space:
+for the whole installation with `GOOGLE_CHAT_ENABLED=true` **and** the GitOps app for Google Chat
+(below; see **GitOps Settings → Google Chat**) and restarts GitOps. With only the flag, Google Chat
+stays disabled, like its integration card. Besides the app, a space can be connected with its
+Incoming Webhook:
 
 1. In Google Chat, open the space and click its name → **Apps & integrations** → **Webhooks** →
    **Add webhook**. Give it a name (`GitOps`) and save.
@@ -284,8 +286,9 @@ Only `https://chat.googleapis.com/v1/spaces/<space>/messages?key=…&token=…` 
 Google's 4xx answers (deleted webhook or space) are not retried and show as the channel's last
 error.
 
-**GitOps app for Google Chat (optional).** Instead of copying one webhook per space, an
-installation can register the GitOps app in Google Chat; people then pick their spaces in GitOps.
+**GitOps app for Google Chat (required).** Google Chat channels need the GitOps app registered
+in Google Chat; people then connect spaces with `/gitops channel` or pick them in GitOps, without
+copying webhooks.
 A GitOps admin sets it up once (needs Google Workspace):
 
 1. In Google Cloud, create a project, enable the **Google Chat API**, configure the OAuth consent

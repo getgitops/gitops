@@ -103,17 +103,15 @@ async function googleChatSpaces(
 }
 
 /**
- * The "new channel" picker: what can be created, and what is not built yet. A type that is built
- * but switched off (Slack without its app) is not offered at all.
+ * The "new channel" picker: what can be created, what is built but switched off in this
+ * installation (shown disabled, like its integration card), and what is not built yet.
  */
 function channelTypeOptions(availableTypes: readonly string[]): ChannelTypeOption[] {
   const registered = notificationChannelService.registeredTypes() as readonly string[];
   return CHAT_CHANNEL_TYPES.flatMap((type): ChannelTypeOption[] =>
     availableTypes.includes(type)
       ? [{ type, status: 'available' }]
-      : registered.includes(type)
-        ? []
-        : [{ type, status: 'coming_soon' }],
+      : [{ type, status: registered.includes(type) ? 'disabled' : 'coming_soon' }],
   );
 }
 

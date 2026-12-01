@@ -9,7 +9,8 @@ import {
 export function load({ url }) {
   const app = googleChatAppStatus();
   return {
-    enabled: isGoogleChatEnabled(),
+    // like the channel types: Google Chat is on only with the flag and the app configured
+    enabled: isGoogleChatEnabled() && app.configured,
     app: app.configured
       ? { configured: true as const, projectNumber: app.projectNumber }
       : { configured: false as const, reason: app.reason },

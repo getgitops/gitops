@@ -45,7 +45,7 @@ export type ChannelView = {
   rotationEndsAt: string | null;
 };
 
-export type ChannelTypeOption = { type: string; status: 'available' | 'coming_soon' };
+export type ChannelTypeOption = { type: string; status: 'available' | 'disabled' | 'coming_soon' };
 
 export type GoogleChatSpacesData =
   | { state: 'unlinked' }

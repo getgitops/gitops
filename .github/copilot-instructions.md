@@ -37,8 +37,8 @@ ejecución. SAML es configuración solo.
 Las variables de entorno se declaran en `src/env.ts` y se documentan en `.env.example`; Google SSO usa las
 `GOOGLE_SSO_*` descritas arriba, "Add to Slack" usa `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`, el comando
 `/gitops` de Slack también necesita `SLACK_SIGNING_SECRET`, y los canales de Google Chat necesitan
-`GOOGLE_CHAT_ENABLED=true` (desactivado por defecto, requiere reinicio). La app opcional de Google Chat también
-necesita `GOOGLE_CHAT_APP_CREDENTIALS` y `GOOGLE_CHAT_APP_PROJECT_NUMBER`. En desarrollo, `DEV_ALLOWED_HOSTS`
+`GOOGLE_CHAT_ENABLED=true` **y** la app de Google Chat configurada (ambas requeridas, desactivado por defecto,
+requiere reinicio): `GOOGLE_CHAT_APP_CREDENTIALS` y `GOOGLE_CHAT_APP_PROJECT_NUMBER`. En desarrollo, `DEV_ALLOWED_HOSTS`
 (comma-separated) lista otros hosts de tunnel además de Cloudflare Quick Tunnels.
 
 Comandos:
@@ -125,7 +125,7 @@ tambien usuarios con acceso solo a proyectos bajo la organización (ven el overv
 gestionan destinatarios externos y canales. El módulo `$modules/notifications` maneja dominios permitidos,
 canales de notificación (webhook, Slack, Google Chat), verificación y desuscripción. Los tipos de canal están
 disponibles solo cuando están registrados (transport presente) y habilitados: Slack necesita credenciales OAuth
-(`SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`), Google Chat necesita `GOOGLE_CHAT_ENABLED=true`.
+(`SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`), Google Chat necesita `GOOGLE_CHAT_ENABLED=true` **y** la app configurada.
 Cuando un tipo está deshabilitado, sus canales existentes no entregan nada y las alertas que solo usan esos canales
 quedan pausadas hasta que se habilite. **Google Chat está desactivado por defecto** (requiere reinicio de GitOps).
 
@@ -141,23 +141,11 @@ canal entrega ahora o por qué no:
 Cuando se remueve el último workspace de Slack, se deshabilitan sus canales (`disabledReason: 'integration'`);
 al reinstalar, se re-habilitan. Igual ocurre cuando el app de Google Chat se remueve/añade de un espacio.
 
-**Google Chat:** Canales con Incoming Webhook de un espacio. El admin de GitOps habilita con `GOOGLE_CHAT_ENABLED=true`
-(deshabilitado por defecto, requiere reinicio). Luego, en cada espacio de Chat: nombre del espacio → Apps & integraciones →
-Webhooks → Añadir webhook, copiar URL `https://chat.googleapis.com/v1/spaces/…/messages?…`, crear canal en GitOps con esa URL.
-Los mensajes son Cards v2 con encabezado (alerta, resumen), ubicación (Org/Proyecto), fecha (UTC), cambios (si es evento update),
-campos y botón "Ver en GitOps" (cuando `ORIGIN` está configurado). Los mensajes de una alerta se agrupan en un thread (`threadKey`).
-El tipo se valida contra la URL (`validateGoogleChatWebhookUrl()`); 4xx no se reintenta y muestran como último error del canal.
-
-**App opcional de Google Chat:** Permite elegir espacios en la UI en lugar de pegar URLs. Requiere `GOOGLE_CHAT_ENABLED=true`
-más `GOOGLE_CHAT_APP_CREDENTIALS` (ruta/JSON/base64 de la JSON key de service account) y `GOOGLE_CHAT_APP_PROJECT_NUMBER`. Un admin:
-(1) configura en Google Cloud (Chat API → Configuration, endpoint `<ORIGIN>/api/google-chat/events`), (2) establece las variables
-y reinicia GitOps. Luego cada persona: (1) envía DM al app de Chat y abre el link para vincular su cuenta a su usurio de GitOps,
-(2) añade el app a espacios desde la UI del espacio, (3) crea canales desde **Nuevo canal → Google Chat** (lista espacios del usuario).
-Comando `/gitops` en Chat (registrar en Chat API → Configuration): `login` (link para vincular), `channel` (dialog nombre/idioma/org para
-conectar espacio), `status` (cuenta vinculada y espacios conectados). Un espacio solo puede conectarse por un miembro suyo
-(`canUseSpace()` verifica en Google en cada operación). Remover el app de un espacio deshabilita sus canales (`disabledReason:
-'integration'`); añadirlo de nuevo los restaura. Endpoint `POST /api/google-chat/events` sin sesión verifica bearer token de Google
-y responde con links signados o eventos de acción.
+**Google Chat:** Canales con Incoming Webhook de un espacio o con la app de Google Chat (ambos requieren `GOOGLE_CHAT_ENABLED=true` y la app configurada). El admin de GitOps habilita con `GOOGLE_CHAT_ENABLED=true` más la app (deshabilitado por defecto, requiere reinicio). 
+Con Incoming Webhook: en cada espacio de Chat, nombre del espacio → Apps & integraciones → Webhooks → Añadir webhook, copiar URL `https://chat.googleapis.com/v1/spaces/…/messages?…`, crear canal en GitOps con esa URL.
+Con la app: configurar en Google Cloud (Chat API → Configuration, endpoint `<ORIGIN>/api/google-chat/events`), establecer `GOOGLE_CHAT_APP_CREDENTIALS` (ruta/JSON/base64 de la JSON key de service account) y `GOOGLE_CHAT_APP_PROJECT_NUMBER`, reiniciar GitOps. Luego: (1) enviar DM al app de Chat y abrir link para vincular cuenta a GitOps, (2) añadir app a espacios, (3) crear canales desde **Nuevo canal → Google Chat** (lista espacios del usuario).
+Los mensajes son Cards v2 con encabezado (alerta, resumen), ubicación (Org/Proyecto), fecha (UTC), cambios (si es evento update), campos y botón "Ver en GitOps" (cuando `ORIGIN` está configurado). Se agrupan en thread (`threadKey`). Validación contra URL (`validateGoogleChatWebhookUrl()`); 4xx no se reintenta.
+Comando `/gitops` en Chat (registrar en Chat API → Configuration): `login` (link para vincular), `channel` (dialog nombre/idioma/org para conectar espacio), `status` (cuenta vinculada y espacios conectados). Un espacio solo puede conectarse por un miembro suyo (`canUseSpace()` verifica en Google). Remover app de un espacio deshabilita sus canales (`disabledReason: 'integration'`); añadirlo de nuevo los restaura. Endpoint `POST /api/google-chat/events` sin sesión verifica bearer token de Google.
 
 **Alertas pausadas:** `alertDelivery()` (`#lib/alerts/delivery.ts`, compartido cliente/servidor) dice si una
 alerta es `live` (tiene recipients de email o ≥1 canal conectado) o `paused` (solo canales desconectados):
@@ -170,7 +158,7 @@ En `/org/<org>/settings/alerts/settings` se abre un modal (`AlertSettingsPanel`)
 
 - **Integraciones:** Muestra estado de Slack: `available` si está configurado (`SLACK_CLIENT_ID` /
   `SLACK_CLIENT_SECRET`), `disabled` si falta alguno o `SLACK_SIGNING_SECRET`; comando `/gitops` requiere
-  todos tres. Google Chat es `enabled` si `GOOGLE_CHAT_ENABLED=true`, `disabled` si no está configurado.
+  todos tres. Google Chat es `enabled` si `GOOGLE_CHAT_ENABLED=true` **y** la app está configurada, `disabled` si no.
 - **Canales:** Organizaciones crean canales (`NotificationChannelEntity` en GitDB) aquí; proyectos
   usan los canales de su organización (#119). Tipos disponibles: Webhook (firma con `whsec_…` mostrado una sola
   vez, resuelve DNS rechazando IPs privadas, 20 fallos = auto-deshabilita), Slack (Incoming Webhook, Block Kit, 
