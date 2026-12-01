@@ -220,7 +220,11 @@
               >
             {:else}
               <span class="k-badge absolute right-3 top-3 h-5 px-1.5 text-[10px]"
-                >{$_('notifications.channels.comingSoon')}</span
+                >{$_(
+                  option.status === 'disabled'
+                    ? 'notifications.apps.disabled'
+                    : 'notifications.channels.comingSoon',
+                )}</span
               >
             {/if}
           </label>

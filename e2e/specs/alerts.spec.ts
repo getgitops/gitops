@@ -303,8 +303,9 @@ test.describe('organization alerts', () => {
     let modal = await newChannel();
     const types = modal.getByTestId('channel-type-cards');
     await expect(types.getByRole('radio', { name: /Slack/ })).toBeEnabled();
-    // switched off in this installation (no GOOGLE_CHAT_ENABLED): not offered at all
-    await expect(types.locator('[data-channel-type="google-chat"]')).toHaveCount(0);
+    // switched off in this installation (no GOOGLE_CHAT_ENABLED): shown, but disabled
+    await expect(types.getByRole('radio', { name: /Google Chat/ })).toBeDisabled();
+    await expect(types.locator('[data-channel-type="google-chat"]')).toContainText('Desactivado');
     await expect(types.getByRole('radio', { name: /Webhook/ })).toBeChecked();
     await modal.getByLabel('Nombre', { exact: true }).fill('SIEM e2e');
     await modal.getByLabel('URL del webhook').fill('https://receiver.example.com/gitops');

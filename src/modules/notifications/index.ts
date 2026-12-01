@@ -140,7 +140,8 @@ export const notificationChannelService = new NotificationChannelService(
     events: eventBus,
     canCreateType: (type) => {
       if (type === 'slack') return slackConnectService.isConfigured();
-      if (type === 'google-chat') return isGoogleChatEnabled();
+      // like the integration card: Google Chat needs the GitOps app, not only the flag
+      if (type === 'google-chat') return isGoogleChatEnabled() && googleChatAppConfigured();
       return true;
     },
   },
