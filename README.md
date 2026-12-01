@@ -199,10 +199,12 @@ emails or the other channels.
 
 Adding channels to an alert needs `organization:notifications:update` or
 `project:notifications:update`: people reading a channel may have no access to the resource.
-Messages leave out sensitive fields. Channel types become available as their transports land:
-generic webhooks and Slack are available; Google Chat is not yet. Slack channels can only be added
-once the Slack app is configured (`SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`); until then the Slack
-integration shows as disabled and the type is not offered.
+Messages leave out sensitive fields. The channel types are generic webhooks, Slack and Google Chat.
+Slack channels can only be added once the Slack app is configured (`SLACK_CLIENT_ID` /
+`SLACK_CLIENT_SECRET`), and Google Chat channels once `GOOGLE_CHAT_ENABLED=true`; until then the
+integration shows as disabled and the type is not offered. Switching an integration off later
+keeps its channels but they post nothing, alerts can't pick them, and alerts whose only
+destination is one of them are paused; they come back on their own when it is switched on again.
 
 A **webhook** channel posts a versioned JSON body to any public `https` URL, signed with
 HMAC-SHA256 in `X-GitOps-Signature`. Its signing secret is shown once when the channel is created
@@ -263,6 +265,67 @@ installation must be reachable from the internet (locally: a tunnel such as clou
 
 Only `https://hooks.slack.com/services/…` URLs are accepted. Slack's 4xx answers (revoked webhook,
 archived or deleted channel) are not retried and show as the channel's last error.
+
+A **Google Chat** channel posts a Cards v2 message, in the channel's language, to the Incoming
+Webhook of a Google Chat space: a header with the alert name and the summary, where it happened and
+the date (UTC), the **Changes** of update events, the remaining event fields and a **View in
+GitOps** button when `ORIGIN` is set. The messages of one alert are grouped in a thread of the space
+(`threadKey`, falling back to a new thread). Google Chat is off by default: a GitOps admin enables it
+for the whole installation with `GOOGLE_CHAT_ENABLED=true` (see **GitOps Settings → Google Chat**)
+and restarts GitOps. Then, for each space:
+
+1. In Google Chat, open the space and click its name → **Apps & integrations** → **Webhooks** →
+   **Add webhook**. Give it a name (`GitOps`) and save.
+2. Copy the URL (`https://chat.googleapis.com/v1/spaces/…/messages?key=…&token=…`) and, in GitOps,
+   add a channel of type **Google Chat** with that URL and a name (usually the space's).
+3. When you create or edit an alert, pick **Google Chat** in **Destinations** and tick the channels.
+
+Only `https://chat.googleapis.com/v1/spaces/<space>/messages?key=…&token=…` URLs are accepted.
+Google's 4xx answers (deleted webhook or space) are not retried and show as the channel's last
+error.
+
+**GitOps app for Google Chat (optional).** Instead of copying one webhook per space, an
+installation can register the GitOps app in Google Chat; people then pick their spaces in GitOps.
+A GitOps admin sets it up once (needs Google Workspace):
+
+1. In Google Cloud, create a project, enable the **Google Chat API**, configure the OAuth consent
+   screen as **Internal** and create a service account (no roles) with a **JSON key**.
+2. In **Google Chat API → Configuration**, **before saving it the first time, untick "Build this
+   Chat app as a Google Workspace add-on"**: once saved the choice is fixed, and GitOps speaks the
+   classic Chat app protocol (an add-on is signed by another account and refused). Then: name and
+   avatar, interactive features on, *Join spaces and group conversations*, connection **HTTP
+   endpoint URL** `<ORIGIN>/api/google-chat/events`, authentication audience **Project number**,
+   and the people or groups who may use it. A project has one Chat app: if it was saved as an
+   add-on, use another project.
+3. Set `GOOGLE_CHAT_APP_CREDENTIALS` (path to the JSON key, the JSON, or the JSON in base64) and
+   `GOOGLE_CHAT_APP_PROJECT_NUMBER`, with `GOOGLE_CHAT_ENABLED=true`, and restart GitOps.
+   **GitOps Settings → Google Chat** shows whether it is configured and the endpoint URL.
+
+Then each person:
+
+1. Sends a direct message to the GitOps app in Google Chat and opens the link it answers with, to
+   link their Chat user to their GitOps account (once).
+2. Adds the GitOps app to the spaces that should get alerts (space name → **Apps & integrations →
+   Add apps**).
+3. In GitOps, **New channel → Google Chat** lists the spaces where both they and the app are; they
+   tick several and click **Connect spaces** (one channel per space).
+
+Or, from the space itself, with the `/gitops` command (register it in **Google Chat API →
+Configuration → Commands** as a slash command named `/gitops`, with any command ID):
+
+- `/gitops login`: the link to link your Chat user to your GitOps account.
+- `/gitops channel`: a dialog to connect the current space to one of your organizations (name and
+  message language); GitOps posts a test message when it is done.
+- `/gitops status`: your linked account and where this space is connected.
+
+A space can only be connected by one of its members, checked with Google every time. Removing the
+GitOps app from a space disables its channels; adding it back enables them again. Uninstalling the
+app altogether does not notify GitOps: its channels fail until they disable themselves.
+
+To try the app locally, expose the dev server through a tunnel (`cloudflared tunnel --url
+http://127.0.0.1:5173` with `bun run dev -- --host 127.0.0.1`; `*.trycloudflare.com` is allowed,
+other hosts go in `DEV_ALLOWED_HOSTS`), set `ORIGIN` to the tunnel's https URL and use it as the
+endpoint URL, and open GitOps through the tunnel too.
 
 ### Monitoring
 

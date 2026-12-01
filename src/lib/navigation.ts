@@ -21,6 +21,7 @@ import {
   Shield,
   ShieldAlert,
   Users,
+  MessageSquare,
 } from '@lucide/svelte';
 
 export type NavIcon = Component<any>;
@@ -408,6 +409,11 @@ export function buildNavigation(
               label: t('sidebar.items.slack'),
               href: '/gitops-settings/slack',
               icon: Hash,
+            },
+            {
+              label: t('sidebar.items.googleChat'),
+              href: '/gitops-settings/google-chat',
+              icon: MessageSquare,
             },
             {
               label: t('sidebar.items.database'),

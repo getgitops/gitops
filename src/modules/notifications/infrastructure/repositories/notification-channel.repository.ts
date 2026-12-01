@@ -29,6 +29,8 @@ export interface NotificationChannelRepositoryPort {
   listByOrganization(organizationId: string): Promise<NotificationChannelDomain[]>;
   /** Channels owned by a project, in every organization (legacy rows: see #119). */
   listProjectChannels(): Promise<NotificationChannelDomain[]>;
+  /** Channels of one type, in every organization. */
+  listByType(type: string): Promise<NotificationChannelDomain[]>;
   create(row: NotificationChannelRow): Promise<void>;
   update(id: string, changes: NotificationChannelChanges): Promise<void>;
   delete(id: string): Promise<void>;
@@ -58,6 +60,11 @@ export class NotificationChannelRepository
       .select()
       .from(NotificationChannelEntity)
       .where({ scope: 'project' });
+    return result.rows.map((row: any) => new NotificationChannelDomain(row));
+  }
+
+  async listByType(type: string) {
+    const result = await this.db.select().from(NotificationChannelEntity).where({ type });
     return result.rows.map((row: any) => new NotificationChannelDomain(row));
   }
 

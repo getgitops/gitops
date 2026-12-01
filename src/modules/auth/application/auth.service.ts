@@ -178,6 +178,15 @@ export class AuthService {
     return { id: user.id, username: user.username, email: user.email, disabled: user.disabled };
   }
 
+  /** External identities linked to `userId` (Google sign-in, Slack, Google Chat…). */
+  async externalIdentitiesOf(
+    userId: string,
+  ): Promise<Array<{ provider: string; providerId: string | null }>> {
+    const user = await this.userRepository.findById(userId);
+    if (!user || user.disabled) return [];
+    return user.authProviders.map(({ provider, providerId }) => ({ provider, providerId }));
+  }
+
   /**
    * Links an external identity to `userId`. `taken` when another user already has it: an identity
    * belongs to one GitOps user, and moving it must be an explicit unlink first.

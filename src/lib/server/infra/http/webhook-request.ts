@@ -10,6 +10,7 @@ export type WebhookUrlError =
   | 'port'
   | 'host_not_allowed'
   | 'path_not_allowed'
+  | 'app_not_configured'
   | 'private_address'
   | 'unresolvable';
 
