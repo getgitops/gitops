@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.0 — 2026-12-01
+
+- Conectar agentes IA (#142): modal «Conectar Claude» (Claude.ai y Claude Code) accesible desde el
+  menú de cuenta y la paleta ⌘K, badge «MCP conectado» y sección «Agentes IA conectados» en
+  `/profile` (conexiones OAuth y claves MCP manuales). Revocar una clave pide confirmación.
+  Nueva variable pública `PUBLIC_MCP_URL`; sin ella no se muestra ninguna promoción del MCP.
+- Card «Pregúntale a tu agente» en el overview del proyecto, con prompts personalizados (#143).
+- Atajos «Pregúntale a tu agente» en el detalle de servicio de Code Report, el estado vacío de
+  Monitoring y el detalle de un CVE (#144).
+
 ## 1.8.0 — 2026-11-30
 
 - OAuth 2.1 para el servidor MCP (#132, ADR 0006): GitOps actúa como Authorization Server

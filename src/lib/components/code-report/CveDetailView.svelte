@@ -55,6 +55,7 @@
     Search,
     Wrench,
   } from '@lucide/svelte';
+  import AskAgentButton from '#lib/components/mcp/AskAgentButton.svelte';
   import {
     renderVulnerabilityDescription,
     vulnerabilitySourceLabel,
@@ -72,6 +73,7 @@
     showProject = false,
     scans = true,
     feed,
+    agentPrompt = null,
   }: {
     cve: CveDetail;
     remediations: CveRemediation[];
@@ -84,6 +86,8 @@
     scans?: boolean;
     /** Datos del feed de CVEs (rangos afectados, KEV, referencias), tras la descripción. */
     feed?: Snippet;
+    /** Pregunta contextual para el agente (MCP); sin ella no se muestra el atajo. */
+    agentPrompt?: string | null;
   } = $props();
 
   let query = $state('');
@@ -174,6 +178,7 @@
       {/if}
     </div>
     <div class="flex flex-wrap items-center gap-2">
+      {#if agentPrompt}<AskAgentButton prompt={agentPrompt} align="end" />{/if}
       {#if cve.cveUrl}
         <a
           href={cve.cveUrl}

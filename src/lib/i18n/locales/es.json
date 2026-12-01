@@ -20,7 +20,10 @@
     "searchProjects": "Buscar proyecto…",
     "noProjectsFound": "Ningún proyecto coincide.",
     "noOrganization": "Sin organización",
-    "breadcrumbs": "Migas de pan"
+    "breadcrumbs": "Migas de pan",
+    "connectAi": "Conectar con IA",
+    "connectAiCommand": "Conectar Claude / agente IA",
+    "mcpConnected": "MCP conectado"
   },
   "sidebar": {
     "organization": "Organización",
@@ -173,7 +176,23 @@
     "oauthBadge": "OAuth",
     "oauthConnectedUntil": "conectada hasta",
     "oauthKeyHelp": "Conectada por OAuth: se renueva sola. Solo puedes revocarla.",
-    "oauthCannotRegenerate": "Las claves OAuth no se pueden regenerar; revoca la conexión y vuelve a conectar."
+    "oauthCannotRegenerate": "Las claves OAuth no se pueden regenerar; revoca la conexión y vuelve a conectar.",
+    "agents": {
+      "title": "Agentes IA conectados",
+      "description": "Conexiones de Claude y otros agentes que actúan con tus permisos. Revócalas cuando ya no las uses.",
+      "connectTitle": "Conectar un agente",
+      "connectDescription": "Añade GitOps como conector en Claude.ai, Claude Code o VS Code.",
+      "connectButton": "Conectar un agente",
+      "empty": "Todavía no hay agentes conectados.",
+      "connectedBadge": "Conectado",
+      "expiredBadge": "Caducada",
+      "client": "Cliente",
+      "createdAt": "Conectado el",
+      "revokeTitle": "Revocar conexión",
+      "revokeDescription": "«{name}» dejará de tener acceso a GitOps de inmediato. Podrás volver a conectarlo cuando quieras.",
+      "revokeConfirm": "Revocar conexión",
+      "revokeAria": "Revocar la conexión {name}"
+    }
   },
   "common": {
     "loading": "Cargando...",
@@ -3055,5 +3074,57 @@
     "errorInvalidRedirect": "La dirección de retorno no coincide con la que registró la aplicación, así que no se ha autorizado nada.",
     "errorDisabled": "Este conector no está activado en esta instancia de GitOps.",
     "backToGitops": "Volver a GitOps"
+  },
+  "mcp": {
+    "connect": {
+      "title": "Conecta tu agente de IA",
+      "description": "Pregúntale a Claude por tus proyectos, vulnerabilidades y monitores. El agente actúa con tus permisos y nunca accede al vault.",
+      "tabsLabel": "Cliente",
+      "tabClaudeAi": "Claude.ai",
+      "tabClaudeCode": "Claude Code / VS Code",
+      "urlLabel": "URL del conector",
+      "copyUrl": "Copiar URL",
+      "urlCopied": "URL copiada",
+      "claudeAiStep1": "En Claude.ai abre Ajustes → Conectores.",
+      "claudeAiStep2": "Pulsa «Añadir conector personalizado».",
+      "claudeAiStep3": "Pega la URL del conector y pulsa «Conectar».",
+      "claudeAiStep4": "Inicia sesión en GitOps cuando te lo pida.",
+      "claudeAiStep5": "Revisa lo que pide el conector y pulsa «Permitir».",
+      "commandLabel": "Comando",
+      "copyCommand": "Copiar comando",
+      "commandCopied": "Comando copiado",
+      "claudeCodeStep1": "Ejecuta este comando en tu terminal:",
+      "claudeCodeStep2": "Dentro de Claude Code escribe /mcp, elige «gitops» y pulsa «Authenticate».",
+      "claudeCodeStep3": "Inicia sesión en GitOps y pulsa «Permitir».",
+      "copyFailed": "No se pudo copiar al portapapeles",
+      "advanced": "Opción avanzada: clave MCP manual",
+      "close": "Cerrar"
+    },
+    "prompts": {
+      "projectVulnerabilities": "Resume las vulnerabilidades abiertas de `{project}` ordenadas por gravedad.",
+      "projectMonitors": "¿Cómo van los monitores de `{project}`? ¿Ha habido caídas esta semana?",
+      "createMonitor": "Crea un monitor para {url} en `{project}`.",
+      "serviceFix": "¿Qué dependencias vulnerables tiene `{service}` y a qué versión debo actualizarlas?",
+      "serviceCves": "¿Qué CVEs recientes afectan a las tecnologías de `{service}`?",
+      "updateVulnerable": "Actualiza las dependencias vulnerables de `{service}` a sus versiones corregidas.",
+      "cveAffects": "¿Me afecta {cve} en la organización `{organization}`?"
+    },
+    "card": {
+      "titleConnect": "Pregúntale a tu agente",
+      "titleTry": "Prueba a preguntar…",
+      "descriptionConnect": "Conecta Claude a GitOps y hazle estas preguntas sobre tu proyecto.",
+      "descriptionTry": "Tu agente ya está conectado. Copia una pregunta y pégala en Claude.",
+      "connect": "Conectar Claude",
+      "copy": "Copiar pregunta",
+      "copied": "Pregunta copiada",
+      "dismiss": "Cerrar sugerencias del agente"
+    },
+    "ask": {
+      "button": "Pregúntale a tu agente",
+      "menu": "Pregúntale a tu agente",
+      "copy": "Copiar pregunta",
+      "copied": "Pregunta copiada",
+      "connect": "Conectar Claude"
+    }
   }
 }

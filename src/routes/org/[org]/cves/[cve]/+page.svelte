@@ -4,6 +4,8 @@
     type CveDetail,
     type CveRemediation,
   } from '#lib/components/code-report/CveDetailView.svelte';
+  import { cveAffectsPrompt } from '#lib/mcp/prompts';
+  import { _ } from '#lib/i18n';
   import FeedAdvisorySection from '#lib/components/cves/FeedAdvisorySection.svelte';
   import type { CveAdvisory, ScanRef } from '#modules/cve-feed';
 
@@ -24,6 +26,10 @@
       } | null;
     };
   } = $props();
+
+  const agentPrompt = $derived(
+    cveAffectsPrompt($_, { organizationSlug: data.orgSlug, cveId: data.cve.id }),
+  );
 </script>
 
 <svelte:head>
@@ -51,6 +57,7 @@
   feed={data.feed ? feedSection : undefined}
   backHref={`/org/${data.orgSlug}/cves${data.scans ? '' : '?tab=technology'}`}
   showProject
+  {agentPrompt}
   serviceHref={(service) =>
     `/org/${data.orgSlug}/projects/${service.projectSlug}/code-report/services/${service.serviceSlug}`}
 />

@@ -55,6 +55,7 @@ export {
   type AuthorizeValidation,
   type TokenResponse,
 } from './application/oauth.service';
+export { isActiveMcpConnection, hasActiveMcpConnection } from './domain/mcp-connection';
 export { OAuthRegistrationError } from './domain/oauth.domain';
 
 export const authService = new AuthService(

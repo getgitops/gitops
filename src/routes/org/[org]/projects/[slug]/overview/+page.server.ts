@@ -133,6 +133,11 @@ async function loadCodeReport(projectId: string) {
   const before = criticalAt(Date.now() - DELTA_DAYS * DAY_MS);
   const criticalDelta = before === null ? null : totals.critical - before;
 
+  const riskiest = serviceRows
+    .filter((service) => service.riskScore > 0 || service.exposedSecrets > 0)
+    .sort((left, right) => right.riskScore - left.riskScore)
+    .slice(0, 5);
+
   return {
     totals,
     services: {
@@ -146,10 +151,9 @@ async function loadCodeReport(projectId: string) {
     score,
     levels,
     criticalDelta,
-    riskiest: serviceRows
-      .filter((service) => service.riskScore > 0 || service.exposedSecrets > 0)
-      .sort((left, right) => right.riskScore - left.riskScore)
-      .slice(0, 5),
+    // servicio de ejemplo para los prompts del agente: el de más riesgo, o el primero
+    featuredServiceSlug: riskiest[0]?.slug ?? serviceRows[0]?.slug ?? null,
+    riskiest,
     recent: analyses.slice(0, 6).map((analysis) => {
       const service = serviceById.get(analysis.serviceId);
       return {

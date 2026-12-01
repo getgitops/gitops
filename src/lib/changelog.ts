@@ -15,6 +15,30 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.9.0',
+    date: '2026-12-01',
+    es: {
+      title: 'Conecta tu agente IA en un clic',
+      summary:
+        'Conecta Claude a GitOps desde cualquier pantalla y pregúntale por tus servicios con prompts listos para copiar.',
+      changes: [
+        '«Conectar con IA» en el menú de cuenta y en ⌘K, con los pasos para Claude.ai y Claude Code.',
+        'Nueva sección «Agentes IA conectados» en tu perfil para ver y revocar tus conexiones.',
+        'Card «Pregúntale a tu agente» en el dashboard del proyecto y atajos en Code Report, Monitoring y CVEs.',
+      ],
+    },
+    en: {
+      title: 'Connect your AI agent in one click',
+      summary:
+        'Connect Claude to GitOps from any screen and ask about your services with ready-to-copy prompts.',
+      changes: [
+        '“Connect with AI” in the account menu and in ⌘K, with the steps for Claude.ai and Claude Code.',
+        'New “Connected AI agents” section in your profile to see and revoke your connections.',
+        '“Ask your agent” card on the project dashboard and shortcuts in Code Report, Monitoring and CVEs.',
+      ],
+    },
+  },
+  {
     version: '1.8.0',
     date: '2026-11-30',
     es: {

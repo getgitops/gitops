@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import type { ApiKeyView, AuthenticatedApiKey, SessionRole } from '../domain/entities';
 import type { RoleDomain } from '../domain/role.domain';
+import { hasActiveMcpConnection } from '../domain/mcp-connection';
 import { ApiKeyRepository } from '../infrastructure/repositories/apikey.repository';
 import { publishAfterWrite, type EventPublisher } from '#lib/server/events/publish';
 import { resolveProjectScope } from '#lib/server/events/scope';
@@ -58,6 +59,11 @@ export class ApiKeysService {
 
   async listActiveApiKeys(userId: string): Promise<ApiKeyView[]> {
     return this.apiKeyRepository.listByUser(userId);
+  }
+
+  /** Whether the user has an active MCP connection (OAuth or manual). Read-only: no GitDB writes. */
+  async hasActiveMcpConnection(userId: string): Promise<boolean> {
+    return hasActiveMcpConnection(await this.apiKeyRepository.listByUser(userId));
   }
 
   async listActiveApiKeysByProject(projectId: string): Promise<ApiKeyView[]> {

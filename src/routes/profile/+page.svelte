@@ -7,6 +7,7 @@
   import { enhance } from '$app/forms';
   import type { SubmitFunction } from '$app/forms';
   import {
+    Bot,
     ShieldCheck,
     Languages,
     LoaderCircle,
@@ -21,7 +22,8 @@
     Trash2,
     UserRound,
   } from '@lucide/svelte';
-  import { Field, toast } from '#lib/components/ui';
+  import { Field, Modal, toast } from '#lib/components/ui';
+  import { openConnectAgent } from '#lib/components/mcp/connect-agent.svelte';
   import { _, setLocale, SUPPORTED_LOCALES, type SupportedLocale } from '#lib/i18n';
 
   type ApiKeyRow = {
@@ -35,6 +37,7 @@
     oauthClientId?: string | null;
     refreshExpiresAt?: string | null;
   };
+  type AgentKeyRow = ApiKeyRow & { active: boolean };
 
   let {
     data,
@@ -44,6 +47,8 @@
       user: { id: string; username: string; email: string | null };
       gcpConnected: boolean;
       apiKeys: ApiKeyRow[];
+      agentKeys: AgentKeyRow[];
+      mcpUrl?: string | null;
     };
     form: {
       section?: string;
@@ -85,6 +90,30 @@
       toast.error($_('common.error'));
     }
   }
+
+  // revocar (claves de API y agentes) siempre pide confirmación
+  let revokeTarget = $state<{ id: string; name: string } | null>(null);
+  let revokeOpen = $state(false);
+  let revoking = $state(false);
+
+  function askRevoke(key: { id: string; name: string }) {
+    revokeTarget = { id: key.id, name: key.name };
+    revokeOpen = true;
+  }
+
+  const submitRevoke: SubmitFunction = () => {
+    revoking = true;
+    return async ({ result, update }) => {
+      revoking = false;
+      if (result.type === 'success') {
+        revokeOpen = false;
+        toast.success($_('profile.apiKeyRevoked'));
+        await update();
+      } else {
+        toast.error($_('profile.keyFailed'));
+      }
+    };
+  };
 
   function formatDate(value: string | null) {
     return value ? new Date(value).toLocaleDateString(currentLocale) : $_('profile.never');
@@ -281,8 +310,88 @@
     </form>
   </div>
 
+  <!-- Agentes IA conectados -->
+  {#if data.mcpUrl || data.agentKeys.length > 0}
+    <section class="k-card" aria-labelledby="agents-title" id="agents">
+      <div class="flex items-start gap-3 border-b border-white/8 px-5 py-4">
+        <Bot class="mt-0.5 h-4 w-4 text-brand-400" />
+        <div>
+          <h2 id="agents-title" class="text-sm font-semibold text-white">
+            {$_('profile.agents.title')}
+          </h2>
+          <p class="text-xs text-fg-subtle">{$_('profile.agents.description')}</p>
+        </div>
+      </div>
+
+      {#if data.mcpUrl}
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 px-5 py-4"
+        >
+          <div>
+            <p class="text-sm font-medium text-white">{$_('profile.agents.connectTitle')}</p>
+            <p class="text-xs text-fg-subtle">{$_('profile.agents.connectDescription')}</p>
+          </div>
+          <button
+            type="button"
+            class="k-btn k-btn-primary"
+            data-testid="connect-agent"
+            onclick={openConnectAgent}
+          >
+            <Plus class="h-4 w-4" />{$_('profile.agents.connectButton')}
+          </button>
+        </div>
+      {/if}
+
+      {#if data.agentKeys.length === 0}
+        <p class="px-5 py-6 text-sm text-fg-muted">{$_('profile.agents.empty')}</p>
+      {:else}
+        <ul class="divide-y divide-white/5" data-testid="agent-connections">
+          {#each data.agentKeys as key (key.id)}
+            <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+              <div class="min-w-0">
+                <p class="flex items-center gap-2 font-medium text-white">
+                  <span class="truncate">{key.name}</span>
+                  <span class="k-badge"
+                    >{key.oauthClientId ? $_('profile.oauthBadge') : $_('profile.mcpBadge')}</span
+                  >
+                  {#if key.active}<span class="k-badge k-badge-ok"
+                      >{$_('profile.agents.connectedBadge')}</span
+                    >{:else}<span class="k-badge k-badge-warn"
+                      >{$_('profile.agents.expiredBadge')}</span
+                    >{/if}
+                </p>
+                <p class="mt-0.5 font-mono text-xs text-fg-subtle">
+                  {#if key.oauthClientId}
+                    {$_('profile.agents.client')}
+                    {key.oauthClientId.slice(0, 8)}… · {$_('profile.agents.createdAt')}
+                    {formatDate(key.createdAt)} · {$_('profile.lastUsed')}
+                    {formatDate(key.lastUsedAt)} · {$_('profile.oauthConnectedUntil')}
+                    {formatDate(key.refreshExpiresAt ?? null)}
+                  {:else}
+                    {key.keyPrefix}… · {$_('profile.agents.createdAt')}
+                    {formatDate(key.createdAt)} · {$_('profile.lastUsed')}
+                    {formatDate(key.lastUsedAt)} · {$_('profile.expires')}
+                    {formatDate(key.expiresAt)}
+                  {/if}
+                </p>
+              </div>
+              <button
+                type="button"
+                class="k-btn k-btn-ghost k-btn-sm hover:text-red-400"
+                aria-label={$_('profile.agents.revokeAria', { values: { name: key.name } })}
+                onclick={() => askRevoke(key)}
+              >
+                <Trash2 class="h-3.5 w-3.5" />{$_('profile.revoke')}
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  {/if}
+
   <!-- Claves de API -->
-  <section class="k-card" aria-labelledby="api-keys-title">
+  <section class="k-card" aria-labelledby="api-keys-title" id="api-keys">
     <div class="flex items-start gap-3 border-b border-white/8 px-5 py-4">
       <KeyRound class="mt-0.5 h-4 w-4 text-fg-subtle" />
       <div>
@@ -415,12 +524,14 @@
                   </button>
                 </form>
               {/if}
-              <form method="POST" action="?/revokeApiKey" use:enhance>
-                <input type="hidden" name="keyId" value={key.id} />
-                <button class="k-btn k-btn-ghost k-btn-sm hover:text-red-400">
-                  <Trash2 class="h-3.5 w-3.5" />{$_('profile.revoke')}
-                </button>
-              </form>
+              <button
+                type="button"
+                class="k-btn k-btn-ghost k-btn-sm hover:text-red-400"
+                aria-label={$_('profile.agents.revokeAria', { values: { name: key.name } })}
+                onclick={() => askRevoke(key)}
+              >
+                <Trash2 class="h-3.5 w-3.5" />{$_('profile.revoke')}
+              </button>
             </div>
           </li>
         {/each}
@@ -493,3 +604,31 @@
     </div>
   </section>
 </div>
+
+<Modal
+  bind:open={revokeOpen}
+  role="alertdialog"
+  size="sm"
+  title={$_('profile.agents.revokeTitle')}
+  description={revokeTarget
+    ? $_('profile.agents.revokeDescription', { values: { name: revokeTarget.name } })
+    : undefined}
+  dismissible={!revoking}
+>
+  <form id="revoke-key-form" method="POST" action="?/revokeApiKey" use:enhance={submitRevoke}>
+    <input type="hidden" name="keyId" value={revokeTarget?.id ?? ''} />
+  </form>
+  {#snippet footer()}
+    <button
+      type="button"
+      class="k-btn k-btn-secondary"
+      data-autofocus
+      disabled={revoking}
+      onclick={() => (revokeOpen = false)}>{$_('profile.cancel')}</button
+    >
+    <button type="submit" form="revoke-key-form" class="k-btn k-btn-danger" disabled={revoking}>
+      {#if revoking}<LoaderCircle class="h-4 w-4 animate-spin" />{/if}
+      {$_('profile.agents.revokeConfirm')}
+    </button>
+  {/snippet}
+</Modal>
