@@ -278,7 +278,10 @@ test.describe('organization alerts', () => {
     );
   });
 
-  test('organization admins manage the channels every project of the organization uses', async ({ page, loginAs }) => {
+  test('organization admins manage the channels every project of the organization uses', async ({
+    page,
+    loginAs,
+  }) => {
     await loginAs('orgAdmin');
     await page.goto(orgAlertsUrl);
     await page.waitForLoadState('networkidle');
@@ -357,7 +360,7 @@ test.describe('organization alerts', () => {
     await expect(
       modal.getByText('Ese dominio no está permitido para este tipo de canal.'),
     ).toBeVisible();
-  };);
+  });
 
   test('projects have no channel settings of their own', async ({ page, loginAs }) => {
     await loginAs('projectAdmin');

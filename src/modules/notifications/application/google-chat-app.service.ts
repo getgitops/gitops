@@ -2,7 +2,6 @@ import { signToken, verifySignedToken } from '#lib/server/infra/tokens';
 import type { Translate } from '#lib/server/infra/notifications/i18n';
 import type { GoogleChatSpace } from '../infrastructure/google-chat/google-chat-api.client';
 
-
 export const GOOGLE_CHAT_LINK_PATH = '/notifications/google-chat/link';
 
 export const GOOGLE_CHAT_EVENTS_PATH = '/api/google-chat/events';
@@ -491,7 +490,6 @@ export class GoogleChatAppService {
       t('notifications.googleChatApp.dialog.connected', { organization: organization.name }),
     );
   }
-
 
   readLinkRequest(token: string | null): GoogleChatLinkRequest | null {
     if (!token) return null;
