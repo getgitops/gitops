@@ -20,7 +20,10 @@
     "searchProjects": "Search project…",
     "noProjectsFound": "No project matches.",
     "noOrganization": "No organization",
-    "breadcrumbs": "Breadcrumbs"
+    "breadcrumbs": "Breadcrumbs",
+    "connectAi": "Connect with AI",
+    "connectAiCommand": "Connect Claude / AI agent",
+    "mcpConnected": "MCP connected"
   },
   "sidebar": {
     "organization": "Organization",
@@ -173,7 +176,23 @@
     "oauthBadge": "OAuth",
     "oauthConnectedUntil": "connected until",
     "oauthKeyHelp": "Connected through OAuth: it renews itself. You can only revoke it.",
-    "oauthCannotRegenerate": "OAuth keys cannot be regenerated; revoke the connection and connect again."
+    "oauthCannotRegenerate": "OAuth keys cannot be regenerated; revoke the connection and connect again.",
+    "agents": {
+      "title": "Connected AI agents",
+      "description": "Connections from Claude and other agents acting with your permissions. Revoke them when you no longer use them.",
+      "connectTitle": "Connect an agent",
+      "connectDescription": "Add GitOps as a connector in Claude.ai, Claude Code or VS Code.",
+      "connectButton": "Connect an agent",
+      "empty": "No agents connected yet.",
+      "connectedBadge": "Connected",
+      "expiredBadge": "Expired",
+      "client": "Client",
+      "createdAt": "Connected on",
+      "revokeTitle": "Revoke connection",
+      "revokeDescription": "\"{name}\" will lose access to GitOps immediately. You can connect it again whenever you want.",
+      "revokeConfirm": "Revoke connection",
+      "revokeAria": "Revoke the {name} connection"
+    }
   },
   "common": {
     "loading": "Loading...",
@@ -3055,5 +3074,57 @@
     "errorInvalidRedirect": "The return address does not match the one registered by the application, so nothing was authorized.",
     "errorDisabled": "This connector is not enabled on this GitOps instance.",
     "backToGitops": "Back to GitOps"
+  },
+  "mcp": {
+    "connect": {
+      "title": "Connect your AI agent",
+      "description": "Ask Claude about your projects, vulnerabilities and monitors. The agent acts with your permissions and never reaches the vault.",
+      "tabsLabel": "Client",
+      "tabClaudeAi": "Claude.ai",
+      "tabClaudeCode": "Claude Code / VS Code",
+      "urlLabel": "Connector URL",
+      "copyUrl": "Copy URL",
+      "urlCopied": "URL copied",
+      "claudeAiStep1": "In Claude.ai open Settings → Connectors.",
+      "claudeAiStep2": "Click \"Add custom connector\".",
+      "claudeAiStep3": "Paste the connector URL and click \"Connect\".",
+      "claudeAiStep4": "Sign in to GitOps when asked.",
+      "claudeAiStep5": "Review what the connector asks for and click \"Allow\".",
+      "commandLabel": "Command",
+      "copyCommand": "Copy command",
+      "commandCopied": "Command copied",
+      "claudeCodeStep1": "Run this command in your terminal:",
+      "claudeCodeStep2": "Inside Claude Code type /mcp, pick \"gitops\" and press \"Authenticate\".",
+      "claudeCodeStep3": "Sign in to GitOps and click \"Allow\".",
+      "copyFailed": "Could not copy to the clipboard",
+      "advanced": "Advanced option: manual MCP key",
+      "close": "Close"
+    },
+    "prompts": {
+      "projectVulnerabilities": "Summarize the open vulnerabilities of `{project}` ordered by severity.",
+      "projectMonitors": "How are the monitors of `{project}` doing? Has anything gone down this week?",
+      "createMonitor": "Create a monitor for {url} in `{project}`.",
+      "serviceFix": "Which vulnerable dependencies does `{service}` have and which version should I upgrade them to?",
+      "serviceCves": "Which recent CVEs affect the technologies of `{service}`?",
+      "updateVulnerable": "Update the vulnerable dependencies of `{service}` to their fixed versions.",
+      "cveAffects": "Does {cve} affect me in the `{organization}` organization?"
+    },
+    "card": {
+      "titleConnect": "Ask your agent",
+      "titleTry": "Try asking…",
+      "descriptionConnect": "Connect Claude to GitOps and ask it these questions about your project.",
+      "descriptionTry": "Your agent is already connected. Copy a question and paste it into Claude.",
+      "connect": "Connect Claude",
+      "copy": "Copy question",
+      "copied": "Question copied",
+      "dismiss": "Close agent suggestions"
+    },
+    "ask": {
+      "button": "Ask your agent",
+      "menu": "Ask your agent",
+      "copy": "Copy question",
+      "copied": "Question copied",
+      "connect": "Connect Claude"
+    }
   }
 }

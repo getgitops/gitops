@@ -146,6 +146,13 @@ session like any other page. Check it there before inventing a new style.
   (`gitops-sidebar-collapsed`); below `md` the sidebar is off-canvas. Auth, bootstrap and `/brand`
   keep the bare layout. The sidebar must stay the first `<aside>` in the DOM
   (`sidebar-visibility.spec.ts`). Pages inside the shell are still v2 until migrated one by one.
+- **MCP promotion:** `PUBLIC_MCP_URL` (public env var, see `.env.example`) turns it on; without it no
+  modal, menu entry or card is shown. The root `+layout.server.ts` returns `mcpUrl` and `mcpConnected`
+  (one read through `apiKeysService.hasActiveMcpConnection`, rule in `modules/auth/domain/mcp-connection.ts`:
+  OAuth key by `refreshExpiresAt`, manual key by `expiresAt`). `ConnectAgentModal`
+  (`#lib/components/mcp/`) is mounted once in the layout and opened from anywhere with
+  `openConnectAgent()`. `/profile` has the "Agentes IA conectados" section (OAuth + manual MCP keys),
+  separate from API keys; revoking asks for confirmation in an `alertdialog`.
 - Logo files are in `static/brand/` (`gitops-logo-dark|light.svg`, `gitops-mark-*.svg`,
   `gitops-icon.svg` and PNGs). The navbar uses the new logo; the old `gitops_logo*.png`,
   `icono_*.png` and `favicon.png` are still used elsewhere (favicon, auth pages).

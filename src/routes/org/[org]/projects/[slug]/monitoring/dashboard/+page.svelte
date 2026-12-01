@@ -2,6 +2,9 @@
   import { invalidateAll } from '$app/navigation';
   import { onMount } from 'svelte';
   import { Activity, CircleAlert, Cpu, Gauge, Plus, Search, Timer, Zap } from '@lucide/svelte';
+  import { page } from '$app/state';
+  import AskAgentButton from '#lib/components/mcp/AskAgentButton.svelte';
+  import { createMonitorPrompt } from '#lib/mcp/prompts';
   import { _ } from '#lib/i18n';
   import { formatLatency, formatUptime, secondsSince, uptimeTone } from '#lib/monitoring/format';
   import MonitorRow from '#lib/components/monitoring/MonitorRow.svelte';
@@ -20,6 +23,13 @@
     event.preventDefault();
     newOpen = true;
   }
+
+  const agentPrompt = $derived(
+    createMonitorPrompt($_, {
+      organizationSlug: page.params.org ?? '',
+      projectSlug: page.params.slug ?? '',
+    }),
+  );
 
   const REFRESH_MS = 30_000;
   let range = $state<'hour' | 'day'>('day');
@@ -258,6 +268,9 @@
           >
             <Plus class="h-4 w-4" />{$_('monitoring.newMonitor')}
           </a>
+          <div class="mt-3 flex justify-center">
+            <AskAgentButton prompt={agentPrompt} />
+          </div>
         {/if}
       </div>
     {:else if visible.length === 0}

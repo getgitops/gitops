@@ -1,6 +1,7 @@
 import { projectService } from '#modules/projects';
 import { organizationService } from '#modules/organization';
-import { cancanService } from '#modules/auth';
+import { PUBLIC_MCP_URL } from '$app/env/public';
+import { apiKeysService, cancanService } from '#modules/auth';
 // import { configService, storageBackendService } from '#modules/config';
 
 export async function load({ locals, url }) {
@@ -12,6 +13,8 @@ export async function load({ locals, url }) {
       organization: null,
       projects: [],
       currentProjectSlug: null,
+      mcpUrl: null,
+      mcpConnected: false,
     };
   }
 
@@ -158,6 +161,12 @@ export async function load({ locals, url }) {
   const canReadProjectStateIac =
     canReadProjectStateIacStacks || canReadProjectStateIacStates || canReadProjectStateIacHistory;
 
+  // MCP promotion (modal, badge, cards): needs the public URL; "connected" is one read of the
+  // user's keys, computed on the server with no GitDB writes
+  const mcpUrl = PUBLIC_MCP_URL?.trim() || null;
+  const mcpConnected =
+    mcpUrl && locals.user ? await apiKeysService.hasActiveMcpConnection(locals.user.id) : false;
+
   return {
     // isConfigured: !!config && backends.length > 0,
     isConfigured: true,
@@ -191,5 +200,7 @@ export async function load({ locals, url }) {
     canReadProjectStateIac,
     canReadProjectMonitoring,
     currentProjectSlug,
+    mcpUrl,
+    mcpConnected,
   };
 }

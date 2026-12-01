@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { apiKeysService, profileService } from '#modules/auth';
+import { apiKeysService, isActiveMcpConnection, profileService } from '#modules/auth';
 
 function expiresAtFromDays(expiresInDays: string | null): string | null {
   if (!expiresInDays) {
@@ -27,7 +27,13 @@ export async function load({ locals }) {
     throw redirect(302, '/auth/login');
   }
 
-  const apiKeys = (await apiKeysService.listActiveApiKeys(user.id)).filter((key) => !key.revokedAt);
+  const keys = (await apiKeysService.listActiveApiKeys(user.id)).filter((key) => !key.revokedAt);
+  const now = new Date();
+  // AI agents (OAuth connections and manual MCP keys) have their own section; the rest are API keys
+  const agentKeys = keys
+    .filter((key) => key.audience === 'mcp')
+    .map((key) => ({ ...key, active: isActiveMcpConnection(key, now) }));
+  const apiKeys = keys.filter((key) => key.audience !== 'mcp');
 
   return {
     user: {
@@ -37,6 +43,7 @@ export async function load({ locals }) {
     },
     gcpConnected: user.googleLinked === true,
     apiKeys,
+    agentKeys,
   };
 }
 

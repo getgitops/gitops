@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import {
     BookOpen,
+    Bot,
     Building2,
     ChevronDown,
     LogOut,
@@ -21,6 +22,12 @@
     user?: NavbarUser | null;
     /** Ajustes de GitOps (solo administradores). */
     settingsHref?: string | null;
+    /** Hay URL pública del MCP: se ofrece "Conectar con IA". */
+    mcpAvailable?: boolean;
+    /** El usuario tiene una conexión MCP activa. */
+    mcpConnected?: boolean;
+    /** Abre el modal de conexión de agentes. */
+    onconnectagent?: () => void;
     /** Abre la búsqueda global. */
     onsearch?: () => void;
     /** Menú lateral en móvil. */
@@ -28,7 +35,16 @@
     onmenu?: () => void;
   };
 
-  let { user = null, settingsHref = null, onsearch, menuOpen = false, onmenu }: Props = $props();
+  let {
+    user = null,
+    settingsHref = null,
+    mcpAvailable = false,
+    mcpConnected = false,
+    onconnectagent,
+    onsearch,
+    menuOpen = false,
+    onmenu,
+  }: Props = $props();
 
   const roleName = $derived(typeof user?.role === 'string' ? user.role : user?.role?.name);
 
@@ -117,9 +133,17 @@
         <div class="px-2.5 py-2">
           <p class="truncate text-sm font-medium text-white">{user.username}</p>
           {#if roleName}<p class="truncate text-xs capitalize text-fg-subtle">{roleName}</p>{/if}
+          {#if mcpAvailable && mcpConnected}
+            <span class="k-badge k-badge-ok mt-1.5" data-testid="mcp-connected-badge"
+              >{$_('nav.mcpConnected')}</span
+            >
+          {/if}
         </div>
         <div class="k-divider my-1" role="separator"></div>
         <MenuItem icon={UserRound} href="/profile">{$_('nav.profile')}</MenuItem>
+        {#if mcpAvailable && onconnectagent}
+          <MenuItem icon={Bot} onclick={onconnectagent}>{$_('nav.connectAi')}</MenuItem>
+        {/if}
         <MenuItem icon={Building2} href="/org">{$_('nav.changeOrganization')}</MenuItem>
         {#if settingsHref}
           <MenuItem icon={Settings} href={settingsHref}
