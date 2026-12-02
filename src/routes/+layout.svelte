@@ -45,6 +45,7 @@
     pathname.startsWith('/auth/') ||
       pathname.startsWith('/bootstrap') ||
       pathname.startsWith('/notifications/') ||
+      pathname.startsWith('/integrations/') ||
       pathname.startsWith('/oauth/') ||
       pathname === '/brand',
   );

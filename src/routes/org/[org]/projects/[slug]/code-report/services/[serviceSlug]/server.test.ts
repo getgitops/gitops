@@ -14,6 +14,16 @@ vi.mock('#modules/code-report', () => ({
   },
   codeReportAnalysisService: { getServiceOverview: mocks.overview },
 }));
+vi.mock('#modules/git-providers', () => ({
+  gitRepositoryService: { findByService: async () => null },
+  repositoryAssignmentService: {},
+}));
+vi.mock('#lib/server/git-connections', () => ({
+  canManageProjectRepositories: async () => false,
+  repositoryErrorCode: (error: unknown) => {
+    throw error;
+  },
+}));
 vi.mock('#modules/projects', () => ({ projectService: {} }));
 vi.mock('#modules/auth', () => ({ cancanService: { canSessionUser: mocks.permission } }));
 vi.mock('#lib/server/monitoring/service-monitors', () => ({ loadServiceMonitors: async () => null }));

@@ -52,4 +52,11 @@ describe('isCsrfForbidden', () => {
     });
     expect(isCsrfForbidden(req, url)).toBe(true);
   });
+
+  it('lets the signed GitHub webhook through without Origin or content type', () => {
+    for (const type of [null, 'application/json', 'application/x-www-form-urlencoded']) {
+      const { request: req, url } = request('/api/integrations/github/webhook', { type });
+      expect(isCsrfForbidden(req, url)).toBe(false);
+    }
+  });
 });

@@ -5,11 +5,13 @@ export const RETURN_TO_COOKIE = 'gitops_return_to';
 const RETURN_TO_TTL_SECONDS = 10 * 60;
 
 export const OAUTH_AUTHORIZE_PATH = '/oauth/authorize';
+export const GITHUB_SETUP_PATH = '/integrations/github/setup';
 
 const RETURNABLE_PATHS = [
   '/notifications/slack/link',
   '/notifications/google-chat/link',
   OAUTH_AUTHORIZE_PATH,
+  GITHUB_SETUP_PATH,
 ];
 
 /** A same-origin path of `RETURNABLE_PATHS` (with its query), or `null`. */

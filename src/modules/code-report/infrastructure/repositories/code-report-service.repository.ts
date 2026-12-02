@@ -1,5 +1,9 @@
 import { Repository } from '#lib/server/infra/repository';
-import { CodeReportServiceDomain } from '../../domain/code-report-service.domain';
+import {
+  CodeReportServiceDomain,
+  type CodeReportServiceAnalysisSettings,
+  type CodeReportServiceSource,
+} from '../../domain/code-report-service.domain';
 import { CodeReportServiceEntity } from '#lib/database/schemas';
 
 export class CodeReportServiceRepository extends Repository {
@@ -64,6 +68,7 @@ export class CodeReportServiceRepository extends Repository {
     description?: string;
     tags?: string[];
     tools?: string[];
+    source?: CodeReportServiceSource | null;
   }): Promise<void> {
     await this.db.insert(CodeReportServiceEntity).values({
       id: input.id,
@@ -73,6 +78,7 @@ export class CodeReportServiceRepository extends Repository {
       description: input.description,
       tags: input.tags ?? [],
       tools: input.tools ?? [],
+      source: input.source ?? null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
@@ -80,7 +86,15 @@ export class CodeReportServiceRepository extends Repository {
 
   async update(
     id: string,
-    changes: { name?: string; slug?: string; description?: string; tags?: string[]; tools?: string[] },
+    changes: {
+      name?: string;
+      slug?: string;
+      description?: string;
+      tags?: string[];
+      tools?: string[];
+      source?: CodeReportServiceSource | null;
+      analysisSettings?: CodeReportServiceAnalysisSettings | null;
+    },
   ): Promise<void> {
     await this.db
       .update(CodeReportServiceEntity)
