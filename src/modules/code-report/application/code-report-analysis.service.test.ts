@@ -322,7 +322,10 @@ describe('CodeReportAnalysisService queue analyses', () => {
     await service.markInProgress(['a1', 'a2']);
     expect(repository.rows.get('a2')?.status).toBe('in_progress');
     await service.markQueued(['a1'], { gitInfo: { branch: 'main', commit: 'def' } });
-    expect(repository.rows.get('a1')).toMatchObject({ status: 'queued', gitInfo: { commit: 'def' } });
+    expect(repository.rows.get('a1')).toMatchObject({
+      status: 'queued',
+      gitInfo: { commit: 'def' },
+    });
   });
 
   it('failMany fails only open rows, keeps the code and publishes analysis.failed', async () => {

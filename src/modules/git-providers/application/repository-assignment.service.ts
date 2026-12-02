@@ -1,10 +1,7 @@
 import type { GitProviderId } from '../domain/git-provider';
 import { createLogger } from '#lib/server/logger';
 import { publishAfterWrite } from '#lib/server/events';
-import {
-  GitRepositoryError,
-  type GitRepositoryRow,
-} from '../domain/git-repository.domain';
+import { GitRepositoryError, type GitRepositoryRow } from '../domain/git-repository.domain';
 import type { GitConnectionRepositoryPort } from '../infrastructure/repositories/git-connection.repository';
 import type { GitRepositoryRepositoryPort } from '../infrastructure/repositories/git-repository.repository';
 import type { ProjectGateway, ProjectRef, ServiceGateway } from './ports';
@@ -49,7 +46,9 @@ export class RepositoryAssignmentService {
     private readonly services: ServiceGateway,
     private readonly projects: ProjectGateway,
     /** called after each successful assignment; `index.ts` queues the initial analysis */
-    private readonly onAssigned: (assignment: RepositoryAssignment) => void | Promise<void> = () => {},
+    private readonly onAssigned: (
+      assignment: RepositoryAssignment,
+    ) => void | Promise<void> = () => {},
     /** the organization's default tools, copied into each service created from a repository */
     private readonly defaultTools?: (organizationId: string) => Promise<string[]>,
     /** `git_provider.repository.assigned` / `.unassigned`, published after the catalog row is written */
@@ -147,7 +146,10 @@ export class RepositoryAssignmentService {
         if (error instanceof GitRepositoryError) {
           result.failed.push({ repositoryId, code: error.code });
         } else {
-          log.error({ err: error, repositoryId }, '[git-repositories] assigning a repository failed');
+          log.error(
+            { err: error, repositoryId },
+            '[git-repositories] assigning a repository failed',
+          );
           result.failed.push({ repositoryId, code: 'service_failed' });
         }
       }
@@ -207,7 +209,8 @@ export class RepositoryAssignmentService {
   private async link(project: ProjectRef, repositoryId: string, serviceId: string) {
     const repository = await this.takeable(project, repositoryId);
     const service = await this.services.find(serviceId);
-    if (!service || service.projectId !== project.id) throw new GitRepositoryError('service_not_found');
+    if (!service || service.projectId !== project.id)
+      throw new GitRepositoryError('service_not_found');
     if (service.source) throw new GitRepositoryError('service_linked');
 
     await this.services.setSource(service.id, {
@@ -216,7 +219,10 @@ export class RepositoryAssignmentService {
       repositoryId: repository.id,
     });
     await this.markAssigned(repository, project, service.id);
-    return { repository, service: { serviceId: service.id, slug: service.slug, slugAdjusted: false } };
+    return {
+      repository,
+      service: { serviceId: service.id, slug: service.slug, slugAdjusted: false },
+    };
   }
 
   private markAssigned(repository: GitRepositoryRow, project: ProjectRef, serviceId: string) {
@@ -239,7 +245,10 @@ export class RepositoryAssignmentService {
         defaultBranch: repository.defaultBranch,
       });
     } catch (error) {
-      log.error({ err: error, repositoryId: repository.id }, '[git-repositories] onAssigned failed');
+      log.error(
+        { err: error, repositoryId: repository.id },
+        '[git-repositories] onAssigned failed',
+      );
     }
   }
 

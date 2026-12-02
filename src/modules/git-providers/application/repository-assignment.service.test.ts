@@ -35,7 +35,14 @@ class FakeServices implements ServiceGateway {
     tools?: string[];
   }) {
     const id = `svc-${++this.ids}`;
-    this.rows.push({ id, projectId: input.projectId, slug: input.slug, name: input.name, source: input.source, tools: input.tools });
+    this.rows.push({
+      id,
+      projectId: input.projectId,
+      slug: input.slug,
+      name: input.name,
+      source: input.source,
+      tools: input.tools,
+    });
     return { id, slug: input.slug };
   }
   async setSource(id: string, source: ServiceSource | null) {
@@ -55,7 +62,11 @@ const projects: Record<string, ProjectRef> = {
   'project-x': { id: 'project-x', name: 'Other', slug: 'other', organizationId: 'org-2' },
 };
 
-const repo = (id: string, name: string, extra: Partial<GitRepositoryRow> = {}): GitRepositoryRow => ({
+const repo = (
+  id: string,
+  name: string,
+  extra: Partial<GitRepositoryRow> = {},
+): GitRepositoryRow => ({
   id,
   organizationId: 'org-1',
   connectionId: 'conn-1',
@@ -77,7 +88,10 @@ const repo = (id: string, name: string, extra: Partial<GitRepositoryRow> = {}): 
   ...extra,
 });
 
-const connection = (id: string, status: GitConnectionRow['status'] = 'active'): GitConnectionRow => ({
+const connection = (
+  id: string,
+  status: GitConnectionRow['status'] = 'active',
+): GitConnectionRow => ({
   id,
   organizationId: 'org-1',
   provider: 'github',
@@ -108,7 +122,13 @@ function createFixture() {
     repo('g', 'paused', { connectionId: 'conn-suspended' }),
   );
   const services = new FakeServices();
-  services.rows.push({ id: 'svc-x', projectId: 'project-2', slug: 'taken', name: 'taken', source: null });
+  services.rows.push({
+    id: 'svc-x',
+    projectId: 'project-2',
+    slug: 'taken',
+    name: 'taken',
+    source: null,
+  });
   const onAssigned = vi.fn();
   const events = new RecordingEventBus();
   const service = new RepositoryAssignmentService(
@@ -137,12 +157,25 @@ describe('RepositoryAssignmentService', () => {
   });
 
   it('copies the default tools of the organization into the new service', async () => {
-    await fx.service.assignToProject({ projectId: 'project-1', repositoryIds: ['a'], actorUserId: 'user-1' });
-    expect(fx.services.rows.find((candidate) => candidate.slug === 'api')?.tools).toEqual(['trivy', 'gitleaks']);
+    await fx.service.assignToProject({
+      projectId: 'project-1',
+      repositoryIds: ['a'],
+      actorUserId: 'user-1',
+    });
+    expect(fx.services.rows.find((candidate) => candidate.slug === 'api')?.tools).toEqual([
+      'trivy',
+      'gitleaks',
+    ]);
   });
 
   it('creates a service per repository with a globally unique slug', async () => {
-    fx.services.rows.push({ id: 'svc-other', projectId: 'project-2', slug: 'api', name: 'api', source: null });
+    fx.services.rows.push({
+      id: 'svc-other',
+      projectId: 'project-2',
+      slug: 'api',
+      name: 'api',
+      source: null,
+    });
 
     const result = await fx.service.assignToProject({
       projectId: 'project-1',
@@ -217,15 +250,29 @@ describe('RepositoryAssignmentService', () => {
 
   it('never gives the same repository to two concurrent requests', async () => {
     const [first, second] = await Promise.all([
-      fx.service.assignToProject({ projectId: 'project-1', repositoryIds: ['a'], actorUserId: 'u' }),
-      fx.service.assignToProject({ projectId: 'project-2', repositoryIds: ['a'], actorUserId: 'u' }),
+      fx.service.assignToProject({
+        projectId: 'project-1',
+        repositoryIds: ['a'],
+        actorUserId: 'u',
+      }),
+      fx.service.assignToProject({
+        projectId: 'project-2',
+        repositoryIds: ['a'],
+        actorUserId: 'u',
+      }),
     ]);
     expect(first.created).toHaveLength(1);
     expect(second.failed).toEqual([{ repositoryId: 'a', code: 'not_available' }]);
   });
 
   it('links a repository to an existing service of the project without a source', async () => {
-    fx.services.rows.push({ id: 'svc-own', projectId: 'project-1', slug: 'legacy', name: 'legacy', source: null });
+    fx.services.rows.push({
+      id: 'svc-own',
+      projectId: 'project-1',
+      slug: 'legacy',
+      name: 'legacy',
+      source: null,
+    });
     const result = await fx.service.assignToProject({
       projectId: 'project-1',
       repositoryIds: ['a'],
@@ -235,7 +282,9 @@ describe('RepositoryAssignmentService', () => {
     expect(result.created).toEqual([
       { repositoryId: 'a', serviceId: 'svc-own', slug: 'legacy', slugAdjusted: false },
     ]);
-    expect(fx.services.rows.find((s) => s.id === 'svc-own')?.source).toMatchObject({ repositoryId: 'a' });
+    expect(fx.services.rows.find((s) => s.id === 'svc-own')?.source).toMatchObject({
+      repositoryId: 'a',
+    });
     expect(row('a')).toMatchObject({ status: 'assigned', serviceId: 'svc-own' });
   });
 
@@ -300,7 +349,13 @@ describe('RepositoryAssignmentService', () => {
   });
 
   it('publishes repository.assigned when linking to an existing service', async () => {
-    fx.services.rows.push({ id: 'svc-linked', projectId: 'project-1', slug: 'l', name: 'l', source: null });
+    fx.services.rows.push({
+      id: 'svc-linked',
+      projectId: 'project-1',
+      slug: 'l',
+      name: 'l',
+      source: null,
+    });
     await fx.service.assignToProject({
       projectId: 'project-1',
       repositoryIds: ['a'],
@@ -313,7 +368,11 @@ describe('RepositoryAssignmentService', () => {
   });
 
   it('publishes nothing when the assignment fails', async () => {
-    await fx.service.assignToProject({ projectId: 'project-1', repositoryIds: ['f'], actorUserId: 'u' });
+    await fx.service.assignToProject({
+      projectId: 'project-1',
+      repositoryIds: ['f'],
+      actorUserId: 'u',
+    });
     await expect(
       fx.service.assignToProject({ projectId: 'nope', repositoryIds: ['a'], actorUserId: 'u' }),
     ).rejects.toBeDefined();
@@ -321,7 +380,11 @@ describe('RepositoryAssignmentService', () => {
   });
 
   it('publishes repository.unassigned with the project it belonged to', async () => {
-    await fx.service.assignToProject({ projectId: 'project-1', repositoryIds: ['a'], actorUserId: 'u' });
+    await fx.service.assignToProject({
+      projectId: 'project-1',
+      repositoryIds: ['a'],
+      actorUserId: 'u',
+    });
     fx.events.clear();
 
     await fx.service.unassign({ projectId: 'project-1', repositoryId: 'a', deleteService: true });

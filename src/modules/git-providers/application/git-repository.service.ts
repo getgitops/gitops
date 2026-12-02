@@ -214,7 +214,10 @@ export class GitRepositoryService {
   /** Webhook handlers backed by the catalog; `push` stays with `fallback` until the queue (#158). */
   eventHandlers(fallback: Pick<GitEventHandlers, 'push'>): GitEventHandlers {
     return {
-      repositoriesChanged: async (connection: GitConnectionDomain, _event: RepositoriesChangedEvent) => {
+      repositoriesChanged: async (
+        connection: GitConnectionDomain,
+        _event: RepositoriesChangedEvent,
+      ) => {
         // a full reconcile is simpler and more robust than applying the added/removed lists
         await this.syncConnection(connection.id);
       },
@@ -274,7 +277,9 @@ export class GitRepositoryService {
         break;
     }
     const changed = Object.fromEntries(
-      Object.entries(changes).filter(([key, value]) => row[key as keyof GitRepositoryRow] !== value),
+      Object.entries(changes).filter(
+        ([key, value]) => row[key as keyof GitRepositoryRow] !== value,
+      ),
     );
     if (Object.keys(changed).length === 0) return;
     await this.repositories.update(row.id, changed);

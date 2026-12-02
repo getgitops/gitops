@@ -226,7 +226,8 @@ export const repositoryAssignmentService = new RepositoryAssignmentService(
   serviceGateway,
   projectGateway,
   onRepositoryAssigned,
-  async (organizationId) => (await analysisSettingsService.getOrganizationDefaults(organizationId)).tools,
+  async (organizationId) =>
+    (await analysisSettingsService.getOrganizationDefaults(organizationId)).tools,
   eventBus,
 );
 

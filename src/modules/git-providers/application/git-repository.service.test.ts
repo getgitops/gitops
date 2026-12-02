@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecordingEventBus } from '#lib/server/events/testing';
 import type { GitConnectionRow } from '../domain/git-connection.domain';
 import type { RepositoryChangedEvent } from '../domain/git-events';
-import { GitProviderError, type GitProvider, type ProviderRepository } from '../domain/git-provider';
+import {
+  GitProviderError,
+  type GitProvider,
+  type ProviderRepository,
+} from '../domain/git-provider';
 import { GitRepositoryError } from '../domain/git-repository.domain';
 import {
   InMemoryGitConnectionRepository,
@@ -71,7 +75,11 @@ function createFixture() {
       find: async (id) =>
         id === 'project-1' ? { id, name: 'Shop', slug: 'shop', organizationId: 'org-1' } : null,
     },
-    { now: () => Date.parse('2026-03-01T10:00:00.000Z'), generateId: () => `repo-${++ids}`, events },
+    {
+      now: () => Date.parse('2026-03-01T10:00:00.000Z'),
+      generateId: () => `repo-${++ids}`,
+      events,
+    },
   );
   const byExternal = (externalId: string, connectionId = 'conn-1') =>
     repositories.rows.find(
@@ -365,8 +373,16 @@ describe('GitRepositoryService catalog', () => {
     await fx.service.serviceDeleted('svc-2');
     await fx.service.serviceDeleted('unknown');
 
-    expect(fx.byExternal('r1')).toMatchObject({ status: 'available', projectId: null, serviceId: null });
-    expect(fx.byExternal('r2')).toMatchObject({ status: 'disconnected', projectId: null, serviceId: null });
+    expect(fx.byExternal('r1')).toMatchObject({
+      status: 'available',
+      projectId: null,
+      serviceId: null,
+    });
+    expect(fx.byExternal('r2')).toMatchObject({
+      status: 'disconnected',
+      projectId: null,
+      serviceId: null,
+    });
   });
 
   it('projectDeleted releases every repository of the project only', async () => {
@@ -385,7 +401,11 @@ describe('GitRepositoryService catalog', () => {
 
     await fx.service.projectDeleted('project-1');
 
-    expect(fx.byExternal('r1')).toMatchObject({ status: 'available', projectId: null, serviceId: null });
+    expect(fx.byExternal('r1')).toMatchObject({
+      status: 'available',
+      projectId: null,
+      serviceId: null,
+    });
     expect(fx.byExternal('r2')).toMatchObject({ status: 'assigned', projectId: 'project-2' });
   });
 
@@ -503,7 +523,9 @@ describe('GitRepositoryService webhook handlers', () => {
     await handlers.repositoryChanged(connection(), event('deleted'));
 
     expect(
-      fx.events.ofType('git_provider.repository.disconnected').map((e) => [e.payload.fullName, e.payload.reason]),
+      fx.events
+        .ofType('git_provider.repository.disconnected')
+        .map((e) => [e.payload.fullName, e.payload.reason]),
     ).toEqual([
       ['acme/api', 'deleted'],
       ['acme/web', 'transferred'],

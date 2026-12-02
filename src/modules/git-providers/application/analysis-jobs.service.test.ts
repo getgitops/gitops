@@ -141,10 +141,9 @@ describe('AnalysisJobService', () => {
     await fx.service.enqueue(request());
     await fx.service.enqueue(request({ sha: 'b'.repeat(40) }));
 
-    expect(fx.events.ofType('code_report.analysis.queued').map((e) => e.payload.coalesced)).toEqual([
-      false,
-      true,
-    ]);
+    expect(fx.events.ofType('code_report.analysis.queued').map((e) => e.payload.coalesced)).toEqual(
+      [false, true],
+    );
   });
 
   it('publishes nothing when nothing was queued', async () => {
