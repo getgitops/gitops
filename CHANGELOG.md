@@ -14,15 +14,15 @@
   Permisos `project:codereport:repositories:*`.
 - Settings de análisis (#156): ramas (con globs) y herramientas por defecto de la organización, con
   override por servicio y opción de desactivar el análisis en push.
-- Cola y «Analizar ahora» (#157, #158): cola de análisis en memoria con prioridad
+- Cola y «Analizar ahora» (#158): cola de análisis en memoria con prioridad
   `manual` > `push` > `initial_sync`, coalescing por servicio y rama y análisis inicial al asignar.
   Los análisis tienen `trigger` (`ci`, `push`, `manual`, `initial_sync`). Un reinicio pierde los
   jobs en cola y marca los en curso como interrumpidos: GitOps corre en una sola réplica.
   Variables `ANALYSIS_WORKERS_ENABLED`, `ANALYSIS_INITIAL_SYNC_CONCURRENCY` y `ANALYSIS_QUEUE_MAX`.
-- API de workers y `gitops-worker` (#159, #160): API interna `/api/internal/analysis-jobs/**`
+- API de workers, `gitops-worker` y `@getgitops/scanner` (#157, #159, #160): API interna `/api/internal/analysis-jobs/**`
   (claim, heartbeat, token, result, complete, fail) con `ANALYSIS_WORKER_TOKEN`, y repo nuevo
   `getgitops/gitops-worker` (imagen `ghcr.io/getgitops/gitops-worker`) que clona en superficial y
-  ejecuta Trivy, Syft y Gitleaks (`--redact`). `BODY_SIZE_LIMIT` de 25 MB en la imagen.
+  ejecuta Trivy, Syft y Gitleaks (`--redact`) con el mismo paquete `@getgitops/scanner` que el CLI. `BODY_SIZE_LIMIT` de 25 MB en la imagen.
 - UI de discovery (#161): resumen al crear servicios, badge de origen, historial de ejecuciones y
   onboarding.
 - Eventos y alertas (#162): eventos `git_provider.connection.*` y `git_provider.repository.*`
