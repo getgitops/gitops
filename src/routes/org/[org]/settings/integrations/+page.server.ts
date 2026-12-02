@@ -1,0 +1,116 @@
+import { error, fail, redirect } from '@sveltejs/kit';
+import {
+  gitConnectionManageUrl,
+  gitConnectionService,
+  readGithubAppConfig,
+} from '#modules/git-providers';
+import { organizationService } from '#modules/organization';
+import {
+  canManageConnections,
+  connectionErrorCode,
+  connectionErrorStatus,
+} from '#lib/server/git-connections';
+
+export async function load({ parent, locals, url }) {
+  const { organization } = await parent();
+  if (!(await canManageConnections(locals, organization.id, 'read'))) throw error(403, 'Forbidden');
+
+  const [connections, canCreate, canUpdate, canDelete] = await Promise.all([
+    gitConnectionService.listByOrganization(organization.id),
+    canManageConnections(locals, organization.id, 'create'),
+    canManageConnections(locals, organization.id, 'update'),
+    canManageConnections(locals, organization.id, 'delete'),
+  ]);
+
+  return {
+    organizationId: organization.id as string,
+    connections: connections.map((connection) => ({
+      ...connection.toJson(),
+      manageUrl: gitConnectionManageUrl(connection),
+    })),
+    githubConfigured: readGithubAppConfig().enabled,
+    canCreate,
+    canUpdate,
+    canDelete,
+    // where the setup route sends the user back to
+    outcome: {
+      connected: url.searchParams.get('connected'),
+      error: url.searchParams.get('error'),
+    },
+  };
+}
+
+async function organizationOf(slug: string) {
+  const organization = await organizationService.tryFindBySlug(slug);
+  if (!organization) throw error(404, 'Organization not found');
+  return organization;
+}
+
+const text = (form: FormData, key: string) => String(form.get(key) ?? '');
+
+export const actions = {
+  /** Plain form post (works without JavaScript): leaves for the provider's install page. */
+  async connect({ request, locals, params, url }) {
+    const organization = await organizationOf(params.org);
+    if (!(await canManageConnections(locals, organization.id, 'create'))) {
+      return fail(403, { error: 'forbidden' });
+    }
+    const form = await request.formData();
+    if (text(form, 'provider') !== 'github' || !locals.user) {
+      return fail(400, { error: 'not_configured' });
+    }
+
+    let installUrl: string;
+    try {
+      installUrl = gitConnectionService.beginConnect({
+        organizationId: organization.id,
+        userId: locals.user.id,
+        provider: 'github',
+      });
+    } catch (cause) {
+      const code = connectionErrorCode(cause);
+      throw redirect(303, `${url.pathname}?error=${encodeURIComponent(code)}`);
+    }
+    throw redirect(303, installUrl);
+  },
+
+  async rename({ request, locals, params }) {
+    const organization = await organizationOf(params.org);
+    if (!(await canManageConnections(locals, organization.id, 'update'))) {
+      return fail(403, { error: 'forbidden' });
+    }
+    const form = await request.formData();
+    const id = text(form, 'connectionId');
+    try {
+      await gitConnectionService.rename(id, organization.id, text(form, 'name'));
+    } catch (cause) {
+      const code = connectionErrorCode(cause);
+      return fail(connectionErrorStatus(code), { error: code, connectionId: id });
+    }
+    return { renamed: id };
+  },
+
+  async remove({ request, locals, params }) {
+    const organization = await organizationOf(params.org);
+    if (!(await canManageConnections(locals, organization.id, 'delete'))) {
+      return fail(403, { error: 'forbidden' });
+    }
+    const form = await request.formData();
+    const id = text(form, 'connectionId');
+    // removing asks to type the name: checked here too, not only in the browser
+    const current = (await gitConnectionService.listByOrganization(organization.id)).find(
+      (connection) => connection.id === id,
+    );
+    if (!current) return fail(404, { error: 'not_found', connectionId: id });
+    if (text(form, 'confirmName') !== current.name) {
+      return fail(400, { error: 'confirm_name', connectionId: id });
+    }
+    try {
+      await gitConnectionService.remove(id, organization.id);
+    } catch (cause) {
+      const code = connectionErrorCode(cause);
+      return fail(connectionErrorStatus(code), { error: code, connectionId: id });
+    }
+    return { removed: id };
+  },
+};

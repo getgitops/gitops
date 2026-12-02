@@ -23,7 +23,7 @@ import {
 } from '#lib/server/app-environment';
 import { runWithActor } from '#lib/server/request-context';
 import { csrfForbiddenResponse, isCsrfForbidden } from '#lib/server/csrf';
-import { OAUTH_AUTHORIZE_PATH, returnToCookie } from '#lib/server/return-to';
+import { GITHUB_SETUP_PATH, OAUTH_AUTHORIZE_PATH, returnToCookie } from '#lib/server/return-to';
 import { isOAuthPublicPath } from '#lib/server/oauth/http';
 import {
   SLACK_CALLBACK_PATH,
@@ -269,11 +269,13 @@ const authGuard: Handle = async ({ event, resolve }) => {
     }
     const headers = new Headers({ location: '/auth/login' });
     // `/gitops login`: come back to the link once signed in
+    // the GitHub App setup URL (installation_id, code, state): the query must survive the login
     // the OAuth consent (`/oauth/authorize?...`): come back with the same query once signed in
     if (
       pathname === SLACK_LINK_PATH ||
       pathname === GOOGLE_CHAT_LINK_PATH ||
-      pathname === OAUTH_AUTHORIZE_PATH
+      pathname === OAUTH_AUTHORIZE_PATH ||
+      pathname === GITHUB_SETUP_PATH
     ) {
       const cookie = returnToCookie(event.cookies, `${pathname}${event.url.search}`);
       if (cookie) headers.append('set-cookie', cookie);

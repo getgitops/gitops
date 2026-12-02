@@ -22,6 +22,7 @@ export const ORGANIZATION_ADMIN_PERMISSIONS = [
   'organization:cves:feed:all',
   'organization:stateiac:backends:all',
   'organization:stateiac:stacks:all',
+  'organization:integrations:all',
 ];
 
 export const ORGANIZATION_DEVELOPER_PERMISSIONS = [

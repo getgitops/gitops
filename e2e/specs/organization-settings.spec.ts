@@ -15,6 +15,7 @@ const settingsRoutes = [
   `/org/${org}/settings/events`,
   `/org/${org}/settings/alerts`,
   `/org/${org}/settings/state-iac`,
+  `/org/${org}/settings/integrations`,
 ];
 
 test.describe('organization settings — org admin', () => {

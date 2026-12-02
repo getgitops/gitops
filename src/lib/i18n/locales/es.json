@@ -77,7 +77,8 @@
       "monitors": "Monitores",
       "projectDashboard": "Dashboard",
       "stateIac": "State IaC",
-      "googleChat": "Google Chat"
+      "googleChat": "Google Chat",
+      "integrations": "Integraciones"
     },
     "whatsNew": "Ver novedades"
   },
@@ -2841,6 +2842,82 @@
         "invalid": "El enlace no es válido o ha caducado. Vuelve a escribir a la app GitOps en Google Chat.",
         "taken": "Ese usuario de Google Chat ya está vinculado a otra cuenta de GitOps."
       }
+    }
+  },
+  "integrations": {
+    "title": "Integraciones",
+    "description": "Conecta tus cuentas de GitHub para descubrir repositorios y analizarlos sin pipelines.",
+    "add": "Añadir conexión",
+    "pickTitle": "Añadir conexión",
+    "pickDescription": "Elige el proveedor de Git que quieres conectar. Puedes tener varias conexiones, también del mismo proveedor.",
+    "providers": {
+      "github": "GitHub",
+      "bitbucket": "Bitbucket",
+      "gitlab": "GitLab",
+      "githubDescription": "Instala la GitHub App de GitOps en tu cuenta u organización.",
+      "soon": "Próximamente",
+      "notConfigured": "No configurado",
+      "notConfiguredHelp": "GitHub todavía no está configurado en este GitOps. Pide a un administrador de GitOps que configure la GitHub App (GITHUB_APP_*)."
+    },
+    "empty": {
+      "title": "Aún no hay conexiones",
+      "description": "Conecta GitHub para que GitOps descubra los repositorios de tu organización. Después cada proyecto elige cuáles analizar."
+    },
+    "accountTypes": {
+      "organization": "Organización",
+      "user": "Usuario"
+    },
+    "status": {
+      "active": "Activa",
+      "suspended": "Suspendida",
+      "removed": "Eliminada"
+    },
+    "createdAt": "Conectada el {date}",
+    "lastError": "Último error: {error}",
+    "actions": {
+      "rename": "Renombrar",
+      "manageOnProvider": "Gestionar en GitHub",
+      "remove": "Quitar"
+    },
+    "rename": {
+      "title": "Renombrar conexión",
+      "description": "El nombre solo se usa dentro de GitOps.",
+      "nameLabel": "Nombre",
+      "nameHelp": "Entre 1 y 80 caracteres.",
+      "save": "Guardar",
+      "saved": "Conexión renombrada."
+    },
+    "remove": {
+      "title": "¿Quitar la conexión?",
+      "description": "GitOps dejará de usar “{name}”. Los servicios creados desde sus repositorios y su historial se conservan. Después tendrás que desinstalar la GitHub App desde GitHub para revocar el acceso.",
+      "typeToConfirm": "Escribe {name} para confirmar",
+      "confirm": "Quitar conexión",
+      "done": "Conexión quitada. Desinstala la GitHub App desde GitHub para revocar el acceso."
+    },
+    "removedSection": "Conexiones eliminadas ({count})",
+    "connected": "Conexión con {name} lista.",
+    "connectedGeneric": "Conexión lista.",
+    "setup": {
+      "title": "Conecta GitHub desde GitOps",
+      "description": "Conecta GitHub desde los ajustes de integraciones de tu organización en GitOps. Si has instalado la GitHub App directamente desde github.com, vuelve a empezar desde allí para vincularla a tu organización.",
+      "back": "Ir a mis organizaciones"
+    },
+    "errors": {
+      "invalid_state": "El enlace de conexión no es válido o ha caducado. Vuelve a empezar desde las integraciones.",
+      "state_used": "Este enlace de conexión ya se usó. Vuelve a empezar desde las integraciones.",
+      "user_mismatch": "La conexión la inició otra cuenta de GitOps. Vuelve a empezar con la tuya.",
+      "missing_code": "GitHub no confirmó tu identidad. Vuelve a empezar y autoriza la instalación.",
+      "not_owner": "Tu cuenta de GitHub no tiene acceso a esa instalación.",
+      "installation_taken": "Esa instalación de GitHub ya está conectada a otra organización de GitOps.",
+      "not_configured": "GitHub no está configurado en este GitOps. Pide a un administrador que lo configure.",
+      "provider_error": "No hemos podido hablar con GitHub. Inténtalo de nuevo en unos minutos.",
+      "invalid_name": "El nombre debe tener entre 1 y 80 caracteres.",
+      "not_found": "No hemos encontrado esa conexión.",
+      "installation_not_found": "La instalación ya no existe en GitHub.",
+      "rate_limited": "GitHub ha limitado las peticiones.",
+      "forbidden": "No tienes permiso para hacer esto.",
+      "confirm_name": "El nombre escrito no coincide.",
+      "actionFailed": "No se ha podido completar la acción."
     }
   },
   "stateIac": {

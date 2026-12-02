@@ -549,6 +549,35 @@ export const StateBindingEntity = entity('state_bindings', {
     .$defaultFn(() => new Date().toISOString()),
 });
 
+// Git provider connections (docs/adr/0007-repo-discovery.md): one row per GitHub App installation
+// (later one Bitbucket workspace or GitLab group). `(provider, externalId)` is unique across
+// organizations; the service enforces it. No secret is stored: tokens are minted on demand.
+export const GitConnectionEntity = entity('git_connections', {
+  id: uuid().primaryKey(),
+  organizationId: uuid().notNull(),
+  provider: text().notNull(),
+  name: text().notNull(),
+  // the provider's stable installation id
+  externalId: text().notNull(),
+  accountLogin: text().notNull(),
+  // organization | user
+  accountType: text().notNull().default('organization'),
+  // all | selected
+  repositorySelection: text().notNull().default('selected'),
+  // active | suspended | removed
+  status: text().notNull().default('active'),
+  createdBy: uuid().notNull(),
+  lastSyncedAt: timestamp(),
+  // short code (`installation_not_found`, `rate_limited`…), never the provider's message
+  lastError: text(),
+  createdAt: timestamp()
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+  updatedAt: timestamp()
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
 // CVE feed (`cve_*`). `cve_watchlists` is organization configuration and always lives in the main
 // repository; the three feed tables go to CVE_FEED_GITDB_REPOSITORY_URL when it is set. Never the
 // whole feed: only advisories that match a watched technology, pass the filter and are within the

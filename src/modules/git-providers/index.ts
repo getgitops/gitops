@@ -1,10 +1,24 @@
 import { createHash } from 'node:crypto';
+import { passwordService } from '../auth';
+import {
+  GitConnectionService,
+  type GitProviderGateway,
+} from './application/git-connection.service';
+import { GitConnectionRepository } from './infrastructure/repositories/git-connection.repository';
+import { installationManageUrl, type GitConnectionRow } from './domain/git-connection.domain';
 import { GithubProvider } from './infrastructure/github/github-provider';
 import { readGithubAppConfig } from './infrastructure/config/github-app.config';
 import type { GitProvider, GitProviderId } from './domain/git-provider';
 
 export * from './domain/git-provider';
 export type { EnabledGithubAppConfig, GithubAppConfig } from './domain/github-app-config.domain';
+export * from './domain/git-connection.domain';
+export {
+  GitConnectionService,
+  type BeginConnectInput,
+  type CompleteConnectInput,
+  type GitProviderGateway,
+} from './application/git-connection.service';
 export { readGithubAppConfig } from './infrastructure/config/github-app.config';
 
 let github: { fingerprint: string; provider: GithubProvider } | null = null;
@@ -20,6 +34,41 @@ export function getGitProvider(provider: GitProviderId): GitProvider | null {
         github = { fingerprint, provider: new GithubProvider(config) };
       }
       return github.provider;
+    }
+  }
+}
+
+function githubInstallUrl(state: string): string | null {
+  const config = readGithubAppConfig();
+  if (!config.enabled) return null;
+  const base = config.webUrl.replace(/\/+$/, '');
+  return `${base}/apps/${encodeURIComponent(config.slug)}/installations/new?${new URLSearchParams({ state })}`;
+}
+
+const gateway: GitProviderGateway = {
+  provider: getGitProvider,
+  installUrl(provider, state) {
+    switch (provider) {
+      case 'github':
+        return githubInstallUrl(state);
+    }
+  },
+};
+
+export const gitConnectionService = new GitConnectionService(
+  new GitConnectionRepository(),
+  gateway,
+  { secret: () => passwordService.ensureEncryptionKey() },
+);
+
+/** Link to manage the installation of a connection on its provider; null when not configured. */
+export function gitConnectionManageUrl(
+  connection: Pick<GitConnectionRow, 'provider' | 'accountType' | 'accountLogin' | 'externalId'>,
+): string | null {
+  switch (connection.provider) {
+    case 'github': {
+      const config = readGithubAppConfig();
+      return config.enabled ? installationManageUrl(config.webUrl, connection) : null;
     }
   }
 }

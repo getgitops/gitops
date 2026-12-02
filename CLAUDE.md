@@ -207,14 +207,40 @@ origin of the absolute links in emails (`absoluteUrl()`); only under `vite dev` 
 the origin of the requests the dev server receives instead (`rememberDevOrigin()` in
 `hooks.server.ts`), so they work on port 5173 whatever `ORIGIN` says.
 
-Git providers (ADR 0007): `$modules/git-providers` currently holds the base of the GitHub App
-integration: `readGithubAppConfig()` (`GITHUB_APP_*`; a missing or invalid value disables it and logs
+Git providers (ADR 0007): `$modules/git-providers` holds the GitHub App integration so far (no
+repository catalog, webhook or analysis yet): `readGithubAppConfig()` (`GITHUB_APP_*`; a missing or invalid value disables it and logs
 the reason once, never the secrets), the neutral `GitProvider` interface (installation, repository
 listing, clone credentials scoped to one repository, `userCanAccessInstallation`) with
 `GitProviderError` short codes, `GithubProvider` (App JWT and installation tokens cached in memory,
 retries and rate-limit handling), `getGitProvider('github')` (null when not configured) and
 `FakeGitProvider` in `application/testing.ts` for tests. The App manifest and setup guide are in
 `docs/github-app/`.
+
+Connections (#153): `GitConnectionEntity` (GitDB `git_connections`) is one provider installation of
+an organization, any number per organization and provider; `(provider, externalId)` belongs to one
+organization (checked by the service) and nothing secret is stored. `status` is `active`,
+`suspended` or `removed` (removing never deletes the row), `lastError` holds short codes.
+`gitConnectionService` (`GitConnectionService`, over `GitProviderGateway` so tests use
+`FakeGitProvider` and `InMemoryGitConnectionRepository`) does `listByOrganization`, `beginConnect`
+(install URL `{GITHUB_WEB_URL}/apps/<slug>/installations/new?state=`, `state` = `signToken('git-connect',
+{ organizationId, userId, nonce }, 15 min)` with `GITDB_ENCRYPTION_KEY`), `completeConnect` (the ADR
+steps 1 to 4: valid state of the same user with a single-use nonce kept in memory per process, OAuth
+`code` proving access to the installation, installation read with the App JWT, then create,
+reactivate or `installation_taken`; `setup_action=update` on an existing connection of the same
+organization only returns it and needs no `code`), `rename` and `remove` (another organization's id
+is `not_found`). Failures are `GitConnectionError` with short codes shown as
+`integrations.errors.<code>`. Syncing the catalog is not built yet. Permissions:
+`organization:integrations:{read,create,update,delete,all}` (Organization Admin `all`; existing
+roles are not migrated); the layout flag is `canReadOrgIntegrations`. Page
+`/org/<org>/settings/integrations` (sidebar "Integraciones"): list, rename, remove (type the name;
+the App must then be uninstalled on GitHub, linked from "Gestionar en GitHub") and "Añadir conexión",
+whose `?/connect` action is a plain form that redirects (303) to GitHub, so it works without
+JavaScript; results come back as `?connected=<id>` / `?error=<code>` and show as toasts. The App's
+setup URL is `/integrations/github/setup` (bare layout, needs a session, not public in
+`hooks.server.ts`): it checks `organization:integrations:create` in the organization of the `state`,
+calls `completeConnect` and redirects to the page above; without a valid state (installed from
+github.com) it explains that the connection starts from GitOps. It never logs `code` or `state`.
+A signed-out user is sent to login and comes back to it with its full query (`return-to.ts`).
 
 ## State IaC
 
@@ -795,7 +821,7 @@ The root layout (`+layout.server.ts`) calculates granular read permissions for e
 passes them to the AppSidebar component, which filters sidebar items based on specific resource permissions:
 
 - **Project level:** `project:project:read`, `project:users:read`, `project:roles:read`, `project:server-keys:read`, `project:audit:read`, `project:alerts:read`, `project:notifications:read`, plus module-specific permissions: `project:vault:secrets:read`, `project:vault:environments:read`, `project:codereport:reports:read`, `project:codereport:dependencies:read`, `project:codereport:vulnerabilities:read`, `project:stateiac:stacks:read`, `project:stateiac:states:read`, `project:stateiac:history:read`. High-level read flags combine granular permissions with OR logic (e.g., `canReadProjectVault = canReadProjectVaultSecrets || canReadProjectVaultEnvironments`)
-- **Organization level:** `organization:projects:read`, `organization:users:read`, `organization:roles:read`, `organization:settings:read`, `organization:backups:read`, `organization:server-keys:read`, `organization:audit:read`, `organization:events:read`, `organization:alerts:read`, `organization:notifications:read`
+- **Organization level:** `organization:projects:read`, `organization:users:read`, `organization:roles:read`, `organization:settings:read`, `organization:backups:read`, `organization:server-keys:read`, `organization:audit:read`, `organization:events:read`, `organization:alerts:read`, `organization:notifications:read`, `organization:integrations:read`
 
 This ensures the UI only displays navigation items for sections the user has permission to view.
 
@@ -805,7 +831,7 @@ Permissions always include their scope as a prefix (e.g., `organization:projects
 
 - **GitOps Admin** (`cluster-admin`) — grants vault, openreport, stateiac full access
 - **GitOps User** (`cluster-user`) — no inherent permissions; base role for system-level access
-- **Organization Admin** — all org-level permissions: projects, users, roles, settings, backups, server-keys, audit, events, alerts, notifications
+- **Organization Admin** — all org-level permissions: projects, users, roles, settings, backups, server-keys, audit, events, alerts, notifications, integrations
 - **Organization Developer** — read/create/update projects only
 - **Project Admin** — all project-level permissions: project metadata, users, roles, server-keys, audit, alerts, notifications; plus all module permissions: vault secrets/environments, codereport reports/dependencies/vulnerabilities, stateiac stacks/states/history
 - **Project Developer** — read/create/update project resources; no deletion or admin; granular module access; reads alerts
