@@ -68,4 +68,12 @@ export const variables = defineEnvVars({
   CVE_FEED_GITDB_BRANCH: optional,
   CVE_FEED_GITDB_DATA_PATH: optional,
   CVE_FEED_GITDB_TOKEN: optional,
+  GITHUB_APP_ID: optional,
+  GITHUB_APP_SLUG: optional,
+  GITHUB_APP_CLIENT_ID: optional,
+  GITHUB_APP_CLIENT_SECRET: optional,
+  GITHUB_APP_PRIVATE_KEY: optional,
+  GITHUB_APP_WEBHOOK_SECRET: optional,
+  GITHUB_API_URL: optional,
+  GITHUB_WEB_URL: optional,
 });
