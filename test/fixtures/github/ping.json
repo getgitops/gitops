@@ -1,0 +1,6 @@
+{
+  "zen": "Keep it logically awesome.",
+  "hook_id": 600001,
+  "hook": { "type": "App", "id": 600001, "active": true, "events": ["push"], "app_id": 9001 },
+  "sender": { "login": "octo-user", "id": 777, "type": "User" }
+}

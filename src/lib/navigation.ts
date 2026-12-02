@@ -58,6 +58,7 @@ export type NavAccess = {
   canReadOrgEvents?: boolean;
   canReadOrganizationAlerts?: boolean;
   canReadOrgStateIac?: boolean;
+  canReadOrgIntegrations?: boolean;
   canReadProjectInfo?: boolean;
   canReadProjectUsers?: boolean;
   canReadProjectRoles?: boolean;
@@ -345,6 +346,12 @@ export function buildNavigation(
           href: `${orgBase}/state-iac`,
           icon: Layers,
           visible: access.canReadOrgStateIac,
+        },
+        {
+          label: t('sidebar.items.integrations'),
+          href: `${orgBase}/integrations`,
+          icon: Plug,
+          visible: access.canReadOrgIntegrations,
         },
       ]);
       if (items.length > 0) {

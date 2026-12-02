@@ -88,6 +88,12 @@ const permissions = {
             },
           },
         },
+        // Git connections (/org/<org>/settings/integrations): GitHub App installations that give
+        // the organization its repositories (docs/adr/0007-repo-discovery.md)
+        integrations: {
+          resource: 'integrations',
+          permissions: grantsFor('organization', 'integrations'),
+        },
         // State IaC (/org/<org>/settings/state-iac): the buckets with the IaC state and which
         // GitOps project sees each Pulumi project. `stacks:read` sees every stack, assigned or not
         stateiac: {
@@ -171,6 +177,12 @@ const permissions = {
                 vulnerabilities: {
                   resource: 'vulnerabilities',
                   permissions: grantsFor('project:codereport', 'vulnerabilities'),
+                },
+                // repositories of the organization's Git connections assigned to the project
+                // (docs/adr/0007-repo-discovery.md)
+                repositories: {
+                  resource: 'repositories',
+                  permissions: grantsFor('project:codereport', 'repositories'),
                 },
               },
             },
