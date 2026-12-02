@@ -31,9 +31,10 @@ class FakeServices implements ServiceGateway {
     name: string;
     slug: string;
     source: ServiceSource;
+    tools?: string[];
   }) {
     const id = `svc-${++this.ids}`;
-    this.rows.push({ id, projectId: input.projectId, slug: input.slug, name: input.name, source: input.source });
+    this.rows.push({ id, projectId: input.projectId, slug: input.slug, name: input.name, source: input.source, tools: input.tools });
     return { id, slug: input.slug };
   }
   async setSource(id: string, source: ServiceSource | null) {
@@ -114,6 +115,7 @@ function createFixture() {
     services,
     { find: async (id) => projects[id] ?? null },
     onAssigned,
+    async (organizationId) => (organizationId === 'org-1' ? ['trivy', 'gitleaks'] : ['trivy']),
   );
   return { repositories, services, service, onAssigned };
 }
@@ -129,6 +131,11 @@ describe('RepositoryAssignmentService', () => {
     const list = await fx.service.listAvailableForProject('org-1', 'project-1');
     expect(list.map((entry) => entry.id).sort()).toEqual(['a', 'b', 'c']);
     expect(await fx.service.listAvailableForProject('org-2', 'project-1')).toEqual([]);
+  });
+
+  it('copies the default tools of the organization into the new service', async () => {
+    await fx.service.assignToProject({ projectId: 'project-1', repositoryIds: ['a'], actorUserId: 'user-1' });
+    expect(fx.services.rows.find((candidate) => candidate.slug === 'api')?.tools).toEqual(['trivy', 'gitleaks']);
   });
 
   it('creates a service per repository with a globally unique slug', async () => {

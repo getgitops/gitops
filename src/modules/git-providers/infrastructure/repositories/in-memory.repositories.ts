@@ -6,6 +6,10 @@ import type {
   GitRepositoryRepositoryPort,
 } from './git-repository.repository';
 import type {
+  GitProviderSettingsRepositoryPort,
+  GitProviderSettingsRow,
+} from './git-provider-settings.repository';
+import type {
   GitConnectionChanges,
   GitConnectionRepositoryPort,
 } from './git-connection.repository';
@@ -56,6 +60,13 @@ export class InMemoryGitRepositoryRepository implements GitRepositoryRepositoryP
     return row ? structuredClone(row) : null;
   }
 
+  async findByExternalId(connectionId: string, externalId: string) {
+    const row = this.rows.find(
+      (candidate) => candidate.connectionId === connectionId && candidate.externalId === externalId,
+    );
+    return row ? structuredClone(row) : null;
+  }
+
   async findByServiceId(serviceId: string) {
     const row = this.rows.find((candidate) => candidate.serviceId === serviceId);
     return row ? structuredClone(row) : null;
@@ -84,6 +95,28 @@ export class InMemoryGitRepositoryRepository implements GitRepositoryRepositoryP
 
   async update(id: string, changes: GitRepositoryChanges) {
     this.writes += 1;
+    this.rows = this.rows.map((row) =>
+      row.id === id
+        ? { ...row, ...structuredClone(changes), updatedAt: new Date().toISOString() }
+        : row,
+    );
+  }
+}
+
+/** In-memory fake of the organization analysis defaults for unit tests; it stores copies. */
+export class InMemoryGitProviderSettingsRepository implements GitProviderSettingsRepositoryPort {
+  rows: GitProviderSettingsRow[] = [];
+
+  async findByOrganization(organizationId: string) {
+    const row = this.rows.find((candidate) => candidate.organizationId === organizationId);
+    return row ? structuredClone(row) : null;
+  }
+
+  async create(row: GitProviderSettingsRow) {
+    this.rows.push(structuredClone(row));
+  }
+
+  async update(id: string, changes: { branches: string[]; tools: string[] }) {
     this.rows = this.rows.map((row) =>
       row.id === id
         ? { ...row, ...structuredClone(changes), updatedAt: new Date().toISOString() }

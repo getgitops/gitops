@@ -4,13 +4,16 @@ import {
   GitConnectionService,
   type GitProviderGateway,
 } from './application/git-connection.service';
-import { GitWebhookService, loggingEventHandlers } from './application/git-webhook.service';
+import { GitWebhookService } from './application/git-webhook.service';
 import { GitRepositoryService } from './application/git-repository.service';
 import {
   RepositoryAssignmentService,
   type RepositoryAssignment,
 } from './application/repository-assignment.service';
-import type { ProjectGateway, ServiceGateway } from './application/ports';
+import { AnalysisSettingsService } from './application/analysis-settings.service';
+import { PushAnalysisService, type AcceptedPush } from './application/push-analysis.service';
+import type { ProjectGateway, ServiceAnalysisGateway, ServiceGateway } from './application/ports';
+import { GitProviderSettingsRepository } from './infrastructure/repositories/git-provider-settings.repository';
 import { GitRepositoryRepository } from './infrastructure/repositories/git-repository.repository';
 import { codeReportService } from '../code-report';
 import { projectService } from '../projects';
@@ -33,6 +36,9 @@ export {
 } from './application/git-connection.service';
 export * from './domain/git-events';
 export * from './domain/git-repository.domain';
+export * from './domain/analysis-settings';
+export { AnalysisSettingsService } from './application/analysis-settings.service';
+export { PushAnalysisService, type AcceptedPush } from './application/push-analysis.service';
 export { GitRepositoryService, errorCode } from './application/git-repository.service';
 export {
   RepositoryAssignmentService,
@@ -93,6 +99,8 @@ const serviceGateway: ServiceGateway = {
         slug: service.slug,
         name: service.name,
         source: service.source,
+        tools: service.tools,
+        analysisSettings: service.analysisSettings,
       };
     } catch {
       return null;
@@ -109,6 +117,7 @@ const serviceGateway: ServiceGateway = {
       slug: input.slug,
       description: input.description,
       source: input.source,
+      tools: input.tools,
     });
     return { id: service.id, slug: service.slug };
   },
@@ -119,6 +128,18 @@ const serviceGateway: ServiceGateway = {
     await codeReportService.deleteService(id);
   },
 };
+
+const serviceAnalysisGateway: ServiceAnalysisGateway = {
+  find: (id) => serviceGateway.find(id),
+  async updateAnalysis(id, input) {
+    await codeReportService.setAnalysisSettings(id, input);
+  },
+};
+
+export const analysisSettingsService = new AnalysisSettingsService(
+  new GitProviderSettingsRepository(),
+  serviceAnalysisGateway,
+);
 
 const projectGateway: ProjectGateway = {
   async find(id) {
@@ -158,6 +179,7 @@ export const repositoryAssignmentService = new RepositoryAssignmentService(
   serviceGateway,
   projectGateway,
   onRepositoryAssigned,
+  async (organizationId) => (await analysisSettingsService.getOrganizationDefaults(organizationId)).tools,
 );
 
 export const gitConnectionService = new GitConnectionService(connectionRepository, gateway, {
@@ -165,10 +187,29 @@ export const gitConnectionService = new GitConnectionService(connectionRepositor
   onRemoved: (connection) => gitRepositoryService.connectionRemoved(connection),
 });
 
-/** Webhook events: the catalog follows repositories; pushes only log until the analysis queue (#158). */
+/**
+ * Extension point of the analysis queue (#158): a push that passed `shouldAnalyze` ends up here.
+ * Nothing is queued yet.
+ */
+export function onPushAccepted(push: AcceptedPush): void {
+  log.debug({ ...push }, '[git-providers] push accepted');
+}
+
+export const pushAnalysisService = new PushAnalysisService(
+  gitRepositoryRepository,
+  serviceGateway,
+  analysisSettingsService,
+  onPushAccepted,
+);
+
+/** Webhook events: the catalog follows repositories; a push is evaluated and logged, not queued (#158). */
 export const gitWebhookService = new GitWebhookService(
   connectionRepository,
-  gitRepositoryService.eventHandlers(loggingEventHandlers),
+  gitRepositoryService.eventHandlers({
+    push: async (connection, event) => {
+      await pushAnalysisService.handle(connection, event);
+    },
+  }),
 );
 
 const SUBSCRIBED_KEY = Symbol.for('gitops.git-providers.subscribed');

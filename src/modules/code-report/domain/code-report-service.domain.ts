@@ -9,6 +9,24 @@ export type CodeReportServiceSource = {
   repositoryId: string;
 };
 
+/** Per-service override of the organization's analysis defaults (ADR 0007); null fields inherit. */
+export type CodeReportServiceAnalysisSettings = {
+  autoAnalyze: boolean;
+  /** glob patterns; null inherits the organization's, an empty list means the default branch */
+  branches: string[] | null;
+};
+
+function readAnalysisSettings(value: unknown): CodeReportServiceAnalysisSettings | null {
+  if (!value || typeof value !== 'object') return null;
+  const { autoAnalyze, branches } = value as Record<string, unknown>;
+  return {
+    autoAnalyze: autoAnalyze !== false,
+    branches: Array.isArray(branches)
+      ? branches.filter((branch): branch is string => typeof branch === 'string')
+      : null,
+  };
+}
+
 export function normalizeServiceSlug(value: string): string {
   return value
     .trim()
@@ -39,6 +57,7 @@ export class CodeReportServiceDomain extends Domain {
   public tools: string[] = [];
   public project: ProjectDomain | null = null;
   public source: CodeReportServiceSource | null = null;
+  public analysisSettings: CodeReportServiceAnalysisSettings | null = null;
 
   constructor(data: any) {
     super(data);
@@ -50,6 +69,7 @@ export class CodeReportServiceDomain extends Domain {
     this.project = data.project ? new ProjectDomain(data.project) : null;
     this.tools = Array.isArray(data.tools) ? data.tools : [];
     this.source = readSource(data.source);
+    this.analysisSettings = readAnalysisSettings(data.analysisSettings);
   }
 
   toJson() {
@@ -65,6 +85,7 @@ export class CodeReportServiceDomain extends Domain {
       project: this.project ? this.project.toJson() : null,
       tools: this.tools,
       source: this.source,
+      analysisSettings: this.analysisSettings,
     };
   }
 }

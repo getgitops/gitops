@@ -1,6 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
+  ANALYSIS_TOOLS,
   GIT_REPOSITORY_STATUSES,
+  analysisSettingsService,
   gitConnectionManageUrl,
   gitConnectionService,
   gitRepositoryService,
@@ -8,6 +10,7 @@ import {
   type GitRepositoryStatus,
 } from '#modules/git-providers';
 import { organizationService } from '#modules/organization';
+import { analysisFieldErrors, readBranchPatterns } from '#lib/server/analysis-settings';
 import {
   canManageConnections,
   connectionErrorCode,
@@ -19,7 +22,9 @@ export async function load({ parent, locals, url }) {
   const { organization } = await parent();
   if (!(await canManageConnections(locals, organization.id, 'read'))) throw error(403, 'Forbidden');
 
-  const tab = url.searchParams.get('tab') === 'repositories' ? 'repositories' : 'connections';
+  const requestedTab = url.searchParams.get('tab');
+  const tab =
+    requestedTab === 'repositories' || requestedTab === 'analysis' ? requestedTab : 'connections';
   const status = url.searchParams.get('status');
   const filter = {
     connectionId: url.searchParams.get('connection') || undefined,
@@ -29,12 +34,15 @@ export async function load({ parent, locals, url }) {
       : undefined,
   };
 
-  const [connections, counts, catalog, canCreate, canUpdate, canDelete] = await Promise.all([
+  const [connections, counts, catalog, analysis, canCreate, canUpdate, canDelete] = await Promise.all([
     gitConnectionService.listByOrganization(organization.id),
     gitRepositoryService.countByConnection(organization.id),
     tab === 'repositories'
       ? gitRepositoryService.listCatalog(organization.id, filter)
       : Promise.resolve([]),
+    tab === 'analysis'
+      ? analysisSettingsService.getOrganizationDefaults(organization.id)
+      : Promise.resolve(null),
     canManageConnections(locals, organization.id, 'create'),
     canManageConnections(locals, organization.id, 'update'),
     canManageConnections(locals, organization.id, 'delete'),
@@ -51,6 +59,8 @@ export async function load({ parent, locals, url }) {
       repositoryCount: counts[connection.id] ?? 0,
     })),
     catalog,
+    analysis,
+    analysisTools: [...ANALYSIS_TOOLS],
     githubConfigured: readGithubAppConfig().enabled,
     canCreate,
     canUpdate,
@@ -94,7 +104,8 @@ export const actions = {
       const code = connectionErrorCode(cause);
       throw redirect(303, `${url.pathname}?error=${encodeURIComponent(code)}`);
     }
-    throw redirect(303, installUrl);
+    // La URL se construye en el servidor a partir de GITHUB_WEB_URL: no viene del usuario.
+    throw redirect(303, installUrl, { external: true });
   },
 
   async rename({ request, locals, params }) {
@@ -164,5 +175,23 @@ export const actions = {
     }
     const results = await gitRepositoryService.syncOrganization(organization.id);
     return { syncedAll: results };
+  },
+
+  /** Organization defaults for analysis; a plain form post, so it works without JavaScript. */
+  async saveAnalysisDefaults({ request, locals, params }) {
+    const organization = await organizationOf(params.org);
+    if (!(await canManageConnections(locals, organization.id, 'update'))) {
+      return fail(403, { analysisError: 'forbidden' });
+    }
+    const form = await request.formData();
+    const branches = readBranchPatterns(form);
+    const tools = form.getAll('tools').map(String);
+    try {
+      await analysisSettingsService.updateOrganizationDefaults(organization.id, { branches, tools });
+    } catch (cause) {
+      const { fields } = analysisFieldErrors(cause);
+      return fail(400, { analysisError: 'invalid', analysisFields: fields, branches, tools });
+    }
+    return { analysisSaved: true };
   },
 };

@@ -9,6 +9,8 @@ export type GitRepositoryChanges = Partial<
 /** Persistence port; `InMemoryGitRepositoryRepository` implements it in tests. */
 export interface GitRepositoryRepositoryPort {
   findById(id: string): Promise<GitRepositoryRow | null>;
+  /** by the provider's id inside one connection (webhooks only know that) */
+  findByExternalId(connectionId: string, externalId: string): Promise<GitRepositoryRow | null>;
   findByServiceId(serviceId: string): Promise<GitRepositoryRow | null>;
   listByConnection(connectionId: string): Promise<GitRepositoryRow[]>;
   listByProjectId(projectId: string): Promise<GitRepositoryRow[]>;
@@ -20,6 +22,16 @@ export interface GitRepositoryRepositoryPort {
 export class GitRepositoryRepository extends Repository implements GitRepositoryRepositoryPort {
   async findById(id: string) {
     const result = await this.db.select().from(GitRepositoryEntity).where({ id }).limit(1);
+    const row = result.rows[0];
+    return row ? toGitRepositoryRow(row) : null;
+  }
+
+  async findByExternalId(connectionId: string, externalId: string) {
+    const result = await this.db
+      .select()
+      .from(GitRepositoryEntity)
+      .where({ connectionId, externalId })
+      .limit(1);
     const row = result.rows[0];
     return row ? toGitRepositoryRow(row) : null;
   }

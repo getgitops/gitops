@@ -185,6 +185,9 @@ export const CodeReportServiceEntity = entity('code_report_services', {
   // `{ provider, connectionId, repositoryId }` when the service was created from a connected
   // repository (docs/adr/0007-repo-discovery.md); null for CLI-only services
   source: json(),
+  // `{ autoAnalyze, branches }` overrides the organization defaults for analysis on push
+  // (`git_provider_settings`); null inherits them. The service's tools stay in `tools`.
+  analysisSettings: json(),
   createdAt: timestamp()
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
@@ -602,6 +605,26 @@ export const GitRepositoryEntity = entity('git_repositories', {
   projectId: uuid(),
   serviceId: uuid(),
   lastSyncedAt: timestamp(),
+  createdAt: timestamp()
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+  updatedAt: timestamp()
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+// Analysis defaults of an organization (docs/adr/0007-repo-discovery.md), one row per organization
+// (`organizationId` unique, kept by the service). No row = built-in defaults, nothing is written on
+// read. `branches` are glob patterns (empty = the repository's default branch).
+export const GitProviderSettingsEntity = entity('git_provider_settings', {
+  id: uuid().primaryKey(),
+  organizationId: uuid().notNull(),
+  branches: json()
+    .notNull()
+    .$defaultFn(() => []),
+  tools: json()
+    .notNull()
+    .$defaultFn(() => ['trivy', 'syft', 'gitleaks']),
   createdAt: timestamp()
     .notNull()
     .$defaultFn(() => new Date().toISOString()),

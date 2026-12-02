@@ -11,6 +11,10 @@ export type ServiceRef = {
   slug: string;
   name: string;
   source: ServiceSource | null;
+  /** the service's tools (`tools` column) */
+  tools?: string[];
+  /** per-service override of the organization's analysis defaults; null inherits */
+  analysisSettings?: { autoAnalyze: boolean; branches: string[] | null } | null;
 };
 
 /** Code Report services, as far as repositories are concerned. */
@@ -26,6 +30,8 @@ export interface ServiceGateway {
     slug: string;
     description?: string;
     source: ServiceSource;
+    /** the organization's default tools are copied here (ADR 0007); omitted = the service default */
+    tools?: string[];
   }): Promise<{ id: string; slug: string }>;
   setSource(id: string, source: ServiceSource | null): Promise<void>;
   delete(id: string): Promise<void>;
@@ -35,4 +41,15 @@ export type ProjectRef = { id: string; name: string; slug: string; organizationI
 
 export interface ProjectGateway {
   find(id: string): Promise<ProjectRef | null>;
+}
+
+/** What the analysis settings need to write on a service. */
+export interface ServiceAnalysisGateway extends Pick<ServiceGateway, 'find'> {
+  updateAnalysis(
+    id: string,
+    input: {
+      analysisSettings: { autoAnalyze: boolean; branches: string[] | null };
+      tools: string[];
+    },
+  ): Promise<void>;
 }

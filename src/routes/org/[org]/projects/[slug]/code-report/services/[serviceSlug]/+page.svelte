@@ -5,6 +5,7 @@
   import { invalidateAll } from '$app/navigation';
   import AskAgentButton from '#lib/components/mcp/AskAgentButton.svelte';
   import { updateVulnerablePrompt } from '#lib/mcp/prompts';
+  import AnalysisCard from './AnalysisCard.svelte';
   import CodeReportVisualization from '#lib/components/CodeReportVisualization.svelte';
   import ServiceMonitors from '#lib/components/monitoring/ServiceMonitors.svelte';
   import type { MonitorRowData } from '#lib/components/monitoring/types';
@@ -29,6 +30,19 @@
       project?: { slug?: string; organization?: { slug?: string | null } | null };
       canCreate: boolean;
       canDelete: boolean;
+      canUpdate: boolean;
+      analysis: {
+        effective: {
+          autoAnalyze: boolean;
+          branches: string[];
+          tools: string[];
+          branchesSource: 'organization' | 'service';
+        };
+        organizationBranches: string[];
+        override: { autoAnalyze: boolean; branches: string[] | null } | null;
+        tools: string[];
+        defaultBranch: string | null;
+      } | null;
       repository: {
         id: string;
         owner: string;
@@ -165,6 +179,14 @@
       {/if}
     {/snippet}
   </CodeReportVisualization>
+
+  {#if data.analysis}
+    <AnalysisCard
+      analysis={data.analysis}
+      canUpdate={data.canUpdate}
+      organizationHref="/org/{orgSlug}/settings/integrations?tab=analysis"
+    />
+  {/if}
 </div>
 
 {#if data.canDelete}
