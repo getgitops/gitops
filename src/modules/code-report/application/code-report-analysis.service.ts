@@ -13,6 +13,7 @@ import { TOOL_POLICY_TYPES, DEFAULT_POLICY_TYPES } from '../domain/tool-policy-t
 import { createLogger } from '#lib/server/logger';
 import {
   eventGitInfo,
+  eventTrigger,
   resolveProjectScope,
   type CodeReportEventPublisher,
   type ProjectScopeLookup,
@@ -50,6 +51,11 @@ export class CodeReportAnalysisService {
   async listByService(serviceId: string) {
     const analyses = await this.repository.findByServiceId(serviceId);
     return analyses.map((analysis) => analysis.toJson());
+  }
+
+  /** Newest analyses of a service, light (no results), for the job history. */
+  listRunRows(serviceId: string, limit: number) {
+    return this.repository.findRunRows(serviceId, limit);
   }
 
   getServiceOverview(serviceId: string) {
@@ -92,16 +98,21 @@ export class CodeReportAnalysisService {
   }
 
   // called when a scan tool starts running against a service, reports 'in_progress' with no result yet
-  async startAnalysis(input: { serviceId: string; tool: string; gitInfo?: CodeReportGitInfo }) {
-      // const serviceId = input.serviceId?.trim();
-      // if (!serviceId) {
-      //   throw new Error('Service is required');
-      // }
+  async startAnalysis(input: {
+    serviceId: string;
+    tool: string;
+    gitInfo?: CodeReportGitInfo;
+    trigger?: string;
+  }) {
+    // const serviceId = input.serviceId?.trim();
+    // if (!serviceId) {
+    //   throw new Error('Service is required');
+    // }
 
-      // const service = await this.serviceLookup.findById(serviceId);
-      // if (!service) {
-      //   throw new Error('Service not found');
-      // }
+    // const service = await this.serviceLookup.findById(serviceId);
+    // if (!service) {
+    //   throw new Error('Service not found');
+    // }
 
     const tool = input.tool?.trim();
     if (!tool) {
@@ -115,8 +126,16 @@ export class CodeReportAnalysisService {
       tool,
       status: 'in_progress',
       gitInfo: input.gitInfo,
+      trigger: input.trigger,
     });
-    return { id, serviceId: input.serviceId, tool, status: 'in_progress', gitInfo: input.gitInfo };
+    return {
+      id,
+      serviceId: input.serviceId,
+      tool,
+      status: 'in_progress',
+      gitInfo: input.gitInfo,
+      trigger: input.trigger,
+    };
     // return this.getById(id);
   }
 
@@ -151,7 +170,7 @@ export class CodeReportAnalysisService {
     });
 
     await this.publishCompleted(
-      { id, serviceId: analysis.serviceId, tool: analysis.tool },
+      { id, serviceId: analysis.serviceId, tool: analysis.tool, trigger: analysis.trigger },
       input.result,
       gitInfo,
       securityPolicies,
@@ -162,7 +181,7 @@ export class CodeReportAnalysisService {
 
   // events never break the write that already succeeded: failures are only logged
   private async publishCompleted(
-    analysis: { id: string; serviceId: string; tool: string },
+    analysis: { id: string; serviceId: string; tool: string; trigger?: string | null },
     result: unknown,
     gitInfo: CodeReportGitInfo | undefined,
     report: PolicyComplianceReport | null,
@@ -178,6 +197,7 @@ export class CodeReportAnalysisService {
           analysisId: analysis.id,
           serviceId: analysis.serviceId,
           tool: analysis.tool,
+          trigger: eventTrigger(analysis.trigger),
           gitInfo: eventGitInfo(gitInfo),
           summary: {
             ...counts.vulnerabilities,
@@ -216,7 +236,7 @@ export class CodeReportAnalysisService {
   }
 
   private async publishFailed(
-    analysis: { id: string; serviceId: string; tool: string },
+    analysis: { id: string; serviceId: string; tool: string; trigger?: string | null },
     gitInfo: CodeReportGitInfo | null | undefined,
     error: string,
   ) {
@@ -229,13 +249,17 @@ export class CodeReportAnalysisService {
           analysisId: analysis.id,
           serviceId: analysis.serviceId,
           tool: analysis.tool,
+          trigger: eventTrigger(analysis.trigger),
           gitInfo: eventGitInfo(gitInfo),
           error,
         },
         { scope },
       );
     } catch (publishError) {
-      log.error({ err: publishError, analysisId: analysis.id }, 'failed to publish analysis events');
+      log.error(
+        { err: publishError, analysisId: analysis.id },
+        'failed to publish analysis events',
+      );
     }
   }
 
@@ -256,7 +280,8 @@ export class CodeReportAnalysisService {
       const metadata = root.Metadata;
       if (metadata && typeof metadata === 'object') {
         const row = metadata as Record<string, unknown>;
-        resolved.repositoryUrl = resolved.repositoryUrl ?? (row.RepoURL ? String(row.RepoURL) : null);
+        resolved.repositoryUrl =
+          resolved.repositoryUrl ?? (row.RepoURL ? String(row.RepoURL) : null);
         resolved.commit = resolved.commit ?? (row.Commit ? String(row.Commit) : null);
         resolved.commitMessage =
           resolved.commitMessage ?? (row.CommitMsg ? String(row.CommitMsg) : null);
@@ -264,11 +289,15 @@ export class CodeReportAnalysisService {
         resolved.committer = resolved.committer ?? (row.Committer ? String(row.Committer) : null);
       }
       resolved.scannedAt = resolved.scannedAt ?? (root.CreatedAt ? String(root.CreatedAt) : null);
-      resolved.artifactName = resolved.artifactName ?? (root.ArtifactName ? String(root.ArtifactName) : null);
-      resolved.artifactType = resolved.artifactType ?? (root.ArtifactType ? String(root.ArtifactType) : null);
+      resolved.artifactName =
+        resolved.artifactName ?? (root.ArtifactName ? String(root.ArtifactName) : null);
+      resolved.artifactType =
+        resolved.artifactType ?? (root.ArtifactType ? String(root.ArtifactType) : null);
     }
 
-    return Object.values(resolved).some((value) => value !== undefined && value !== null && value !== '')
+    return Object.values(resolved).some(
+      (value) => value !== undefined && value !== null && value !== '',
+    )
       ? resolved
       : undefined;
   }
@@ -357,6 +386,85 @@ export class CodeReportAnalysisService {
     return this.getById(id);
   }
 
+  // --- analysis queue (ADR 0007): one `queued` row per tool of a job, moved by the job's lifecycle ---
+
+  /** Creates the `queued` rows of a job, in one GitDB commit. */
+  async createQueued(
+    items: {
+      id: string;
+      serviceId: string;
+      tool: string;
+      gitInfo: CodeReportGitInfo;
+      trigger: string;
+    }[],
+  ) {
+    await this.repository.createMany(items.map((item) => ({ ...item, status: 'queued' as const })));
+  }
+
+  /** Back to `queued` (a retry, or a coalesced push), with the git info of the newest request. */
+  async markQueued(ids: string[], changes: { gitInfo?: CodeReportGitInfo; trigger?: string } = {}) {
+    await this.repository.updateMany(ids, { ...changes, status: 'queued', error: null });
+  }
+
+  async markInProgress(ids: string[]) {
+    await this.repository.updateMany(ids, { status: 'in_progress', error: null });
+  }
+
+  /** Definitive failure of a job: `error` is a short code. Publishes `code_report.analysis.failed`. */
+  async failMany(ids: string[], error: string) {
+    const open = await this.repository.findUnfinished(ids);
+    await this.repository.updateMany(
+      open.map((analysis) => analysis.id),
+      { status: 'failed', error },
+    );
+    for (const analysis of open) {
+      await this.publishFailed(analysis, analysis.gitInfo, error);
+    }
+  }
+
+  /** Sets `gitInfo.commit` on the open analyses among `ids` (the worker resolved HEAD). */
+  async setCommit(ids: string[], commit: string) {
+    const open = await this.repository.findUnfinished(ids);
+    for (const analysis of open) {
+      if (analysis.gitInfo?.commit === commit) continue;
+      await this.repository.update(analysis.id, { gitInfo: { ...(analysis.gitInfo ?? {}), commit } });
+    }
+  }
+
+  async deleteMany(ids: string[]) {
+    await this.repository.deleteMany(ids);
+  }
+
+  /** Startup: rows the queue owned that a restart left open can never finish. Returns how many. */
+  async failInterruptedJobAnalyses(triggers: readonly string[]) {
+    const open = await this.repository.findOpenByTriggers(triggers);
+    await this.repository.updateMany(
+      open.map((analysis) => analysis.id),
+      { status: 'failed', error: 'interrupted' },
+    );
+    return open.length;
+  }
+
+  /**
+   * What the internal worker API (#159) calls to store the result of one tool of a job. Same path
+   * as the CLI's `completed` report (summary, frozen security policies, events), but only for rows
+   * that belong to the queue and are still open.
+   */
+  async saveJobResult(
+    analysisId: string,
+    input: { result: unknown; summary?: unknown; gitInfo?: CodeReportGitInfo },
+  ) {
+    const analysis = await this.repository.findById(analysisId);
+    if (!analysis) throw new Error('Analysis not found');
+    if (analysis.trigger === 'ci' || !analysis.trigger) {
+      throw new Error('Analysis does not belong to a job');
+    }
+    if (analysis.status !== 'queued' && analysis.status !== 'in_progress') {
+      throw new Error('Analysis is not open');
+    }
+    return this.completeAnalysis(analysisId, input);
+  }
+
   async deleteAnalysis(id: string) {
     const analysis = await this.repository.findById(id);
     if (!analysis) {
@@ -395,6 +503,7 @@ export class CodeReportAnalysisService {
       serviceId: input.serviceId,
       tool: input.tool?.trim() || 'api',
       gitInfo: input.gitInfo,
+      trigger: 'ci',
     });
 
     if (input.status === 'completed') {

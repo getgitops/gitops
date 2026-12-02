@@ -670,7 +670,7 @@
                 </span>
                 {#if analysis.status === 'failed'}
                   <span class="k-badge k-badge-danger">{$_('codeReport.history.failed')}</span>
-                {:else if analysis.status === 'in_progress'}
+                {:else if analysis.status === 'in_progress' || analysis.status === 'queued'}
                   <span class="k-badge k-badge-info">{$_('codeReport.history.inProgress')}</span>
                 {:else if analysis.critical !== null && analysis.critical > 0}
                   <span class="k-badge k-badge-danger font-semibold tabular-nums"

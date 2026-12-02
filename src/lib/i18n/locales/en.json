@@ -826,7 +826,8 @@
         "monitoring": "Monitoring",
         "notifications": "Notifications",
         "state_iac": "State IaC",
-        "cve_feed": "CVE feed"
+        "cve_feed": "CVE feed",
+        "git_providers": "Git"
       }
     },
     "current": "Current",
@@ -1251,6 +1252,16 @@
         "forbidden": "You are not allowed to do this.",
         "no_selection": "Select at least one repository.",
         "actionFailed": "The action could not be completed."
+      },
+      "disconnectedHelp": "The repository is no longer reachable through the connection (it was uninstalled or deleted). The service keeps its analyses.",
+      "lastTrigger": "Last analysis",
+      "summary": {
+        "created": "Services created: {count}.",
+        "queued": "Initial analyses queued: {count}.",
+        "notQueued": "Services without an initial analysis: {count}. Automatic analysis is off or the queue is full; you can start it with \"Analyze now\".",
+        "failed": "Repositories that could not be added: {count}",
+        "addMore": "Add more",
+        "close": "Close"
       }
     },
     "analysis": {
@@ -1265,7 +1276,69 @@
       "effective": "Pushes to these will be analyzed: {branches}.",
       "effectiveDefault": "The repository's default branch ({branch}) will be analyzed.",
       "effectiveOff": "No push will be analyzed.",
-      "organizationLink": "Change the organization defaults"
+      "organizationLink": "Change the organization defaults",
+      "analyzeNow": "Analyze now",
+      "analyzeNowHelp": "Analyzes the repository's default branch ({branch}) without waiting for a push.",
+      "analyzeQueued": "Analysis queued.",
+      "analyzeRateLimited": "Wait a minute before analyzing this service again.",
+      "analyzeQueueFull": "The analysis queue is full. Try again later.",
+      "analyzeFailed": "The analysis could not be started.",
+      "workersDisabled": "Automatic analysis disabled",
+      "workersDisabledHelp": "The GitOps administrator turned analysis workers off (ANALYSIS_WORKERS_ENABLED). Pushes and manual analyses are not queued."
+    },
+    "runs": {
+      "title": "Analysis history",
+      "description": "Each row is one run: the tools that were launched together for the same commit.",
+      "empty": "This service has no analyses yet.",
+      "status": "Status",
+      "branch": "Branch",
+      "commit": "Commit",
+      "trigger": "Trigger",
+      "date": "Date",
+      "partial": "Some tools did finish",
+      "more": "Show more",
+      "statuses": {
+        "queued": "Queued",
+        "in_progress": "Running",
+        "completed": "Completed",
+        "failed": "Failed"
+      },
+      "triggers": {
+        "push": "Push",
+        "manual": "Manual",
+        "initial_sync": "Initial",
+        "ci": "CI",
+        "unknown": "Other"
+      },
+      "errors": {
+        "interrupted": "GitOps restarted while analyzing. Run it again.",
+        "repo_too_large": "The repository is too large to analyze.",
+        "lease_expired": "The worker stopped responding and the analysis was cancelled.",
+        "ref_not_found": "The branch or commit was not found in the repository.",
+        "job_timeout": "The analysis took too long and was cancelled.",
+        "no_result": "The analysis finished without returning results.",
+        "dropped": "Dropped because the queue was full.",
+        "superseded": "Replaced by a more recent analysis.",
+        "repository_unavailable": "GitOps can no longer access the repository.",
+        "worker_shutdown": "The worker shut down while analyzing.",
+        "clone_failed": "The repository could not be cloned.",
+        "checkout_failed": "The commit could not be checked out.",
+        "tool_failed": "An analysis tool failed.",
+        "validation_failed": "The analysis result is not valid.",
+        "provider_error": "The Git provider returned an error.",
+        "provider_refused": "The Git provider refused access.",
+        "provider_unavailable": "The Git provider is unavailable.",
+        "rate_limited": "The Git provider rate-limited the requests.",
+        "network_error": "Network error while talking to the Git provider.",
+        "unknown": "The analysis failed."
+      }
+    },
+    "onboarding": {
+      "githubHelp": "Connect your GitHub account and pick the repositories: GitOps creates one service for each and queues its first analysis.",
+      "connectGithub": "Connect GitHub",
+      "addRepositories": "Add repositories",
+      "alternative": "Prefer not to give access to the repository?",
+      "useCli": "Use the CLI / GitHub Action"
     }
   },
   "orgSettings": {
@@ -1585,7 +1658,8 @@
               "total": "Total vulnerabilities"
             },
             "hasVulnerabilities": "Has vulnerabilities",
-            "policiesViolated": "Violates security policies"
+            "policiesViolated": "Violates security policies",
+            "trigger": "Trigger"
           }
         },
         "failed": {
@@ -1594,6 +1668,18 @@
           "fields": {
             "serviceId": "Service",
             "tool": "Tool",
+            "gitInfo": {
+              "branch": "Branch"
+            },
+            "trigger": "Trigger"
+          }
+        },
+        "queued": {
+          "label": "Analysis queued",
+          "description": "An analysis entered the repository analysis queue.",
+          "fields": {
+            "serviceId": "Service",
+            "trigger": "Trigger",
             "gitInfo": {
               "branch": "Branch"
             }
@@ -1765,6 +1851,25 @@
         "RubyGems": "RubyGems",
         "NuGet": "NuGet",
         "Packagist": "Packagist"
+      },
+      "analysisTrigger": {
+        "manual": "Manual",
+        "push": "Push",
+        "initial_sync": "Initial sync",
+        "ci": "CI/CD"
+      },
+      "gitProvider": {
+        "github": "GitHub"
+      },
+      "gitConnectionRemovedReason": {
+        "user": "Removed in GitOps",
+        "provider": "Uninstalled on the provider"
+      },
+      "gitRepositoryDisconnectedReason": {
+        "connection_removed": "Connection removed",
+        "unavailable": "No longer accessible",
+        "deleted": "Deleted on the provider",
+        "transferred": "Transferred"
       }
     },
     "vault": {
@@ -2089,6 +2194,75 @@
             "epssScore": "EPSS score",
             "kev": "Actively exploited (CISA KEV)",
             "ecosystem": "Ecosystem"
+          }
+        }
+      }
+    },
+    "git_provider": {
+      "connection": {
+        "created": {
+          "label": "Git connection created",
+          "description": "An organization connected (or reactivated) a Git provider installation.",
+          "fields": {
+            "name": "Connection",
+            "accountLogin": "Account",
+            "provider": "Provider"
+          }
+        },
+        "removed": {
+          "label": "Git connection removed",
+          "description": "A Git connection was removed, in GitOps or by uninstalling it on the provider.",
+          "fields": {
+            "name": "Connection",
+            "accountLogin": "Account",
+            "provider": "Provider",
+            "reason": "Reason"
+          }
+        },
+        "suspended": {
+          "label": "Git connection suspended",
+          "description": "The provider suspended the installation of a Git connection.",
+          "fields": {
+            "name": "Connection",
+            "accountLogin": "Account",
+            "provider": "Provider"
+          }
+        },
+        "sync_failed": {
+          "label": "Git sync failed",
+          "description": "The repositories of a Git connection could not be read.",
+          "fields": {
+            "name": "Connection",
+            "accountLogin": "Account",
+            "provider": "Provider",
+            "error": "Error"
+          }
+        }
+      },
+      "repository": {
+        "assigned": {
+          "label": "Repository assigned",
+          "description": "A repository was assigned to a project and its service was created or linked.",
+          "fields": {
+            "fullName": "Repository",
+            "provider": "Provider"
+          }
+        },
+        "unassigned": {
+          "label": "Repository unassigned",
+          "description": "A repository is no longer assigned to a project.",
+          "fields": {
+            "fullName": "Repository",
+            "provider": "Provider"
+          }
+        },
+        "disconnected": {
+          "label": "Repository disconnected",
+          "description": "An assigned repository is no longer accessible on the provider.",
+          "fields": {
+            "fullName": "Repository",
+            "provider": "Provider",
+            "reason": "Reason"
           }
         }
       }

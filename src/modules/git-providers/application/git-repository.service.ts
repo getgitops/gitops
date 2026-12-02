@@ -1,4 +1,6 @@
 import { createLogger } from '#lib/server/logger';
+import { publishAfterWrite } from '#lib/server/events';
+import type { GitProviderRepositoryDisconnectedPayload } from '#lib/events/domain-events';
 import type { GitConnectionDomain } from '../domain/git-connection.domain';
 import type { RepositoriesChangedEvent, RepositoryChangedEvent } from '../domain/git-events';
 import { GitProviderError, type ProviderRepository } from '../domain/git-provider';
@@ -18,12 +20,19 @@ import type {
 import type { GitEventHandlers } from './git-webhook.service';
 import type { GitProviderGateway } from './git-connection.service';
 import type { ProjectGateway, ServiceGateway } from './ports';
+import {
+  connectionPayload,
+  repositoryPayload,
+  type GitProviderEventPublisher,
+} from './provider-events';
 
 const log = createLogger('git-repositories');
 
 export type GitRepositoryServiceOptions = {
   now?: () => number;
   generateId?: () => string;
+  /** `git_provider.connection.sync_failed` and `git_provider.repository.disconnected` */
+  events?: GitProviderEventPublisher;
 };
 
 /**
@@ -46,7 +55,10 @@ export class GitRepositoryService {
   ) {
     this.now = options.now ?? Date.now;
     this.generateId = options.generateId ?? (() => crypto.randomUUID());
+    this.events = options.events;
   }
+
+  private readonly events?: GitProviderEventPublisher;
 
   /**
    * Reconciles the connection's repositories with what its provider says: new ones are
@@ -161,14 +173,51 @@ export class GitRepositoryService {
     for (const row of rows) {
       if (row.status !== 'disconnected') {
         await this.repositories.update(row.id, { status: 'disconnected' });
+        await this.publishDisconnected(row, 'connection_removed');
       }
     }
+  }
+
+  /**
+   * One event per repository that was assigned to a project (its owners need to know), never for
+   * `available` ones nobody uses: the number of events is bounded by what people assigned, not by
+   * the size of the installation. A removed connection also publishes its own single event.
+   */
+  private async publishDisconnected(
+    row: GitRepositoryRow,
+    reason: GitProviderRepositoryDisconnectedPayload['reason'],
+  ) {
+    if (row.status !== 'assigned' || !row.projectId) return;
+    await publishAfterWrite(
+      this.events,
+      log,
+      'git_provider.repository.disconnected',
+      { ...repositoryPayload(row), reason },
+      { organizationId: row.organizationId, projectId: row.projectId },
+    );
+  }
+
+  /** Saves the short error code on the connection and, when it is a new one, publishes it. */
+  private async recordSyncFailure(connection: GitConnectionDomain, code: string) {
+    await this.connections.update(connection.id, { lastError: code });
+    // a failing connection is retried by every page load and webhook: tell once per code
+    if (connection.lastError === code) return;
+    await publishAfterWrite(
+      this.events,
+      log,
+      'git_provider.connection.sync_failed',
+      { ...connectionPayload(connection), error: code },
+      { organizationId: connection.organizationId },
+    );
   }
 
   /** Webhook handlers backed by the catalog; `push` stays with `fallback` until the queue (#158). */
   eventHandlers(fallback: Pick<GitEventHandlers, 'push'>): GitEventHandlers {
     return {
-      repositoriesChanged: async (connection: GitConnectionDomain, _event: RepositoriesChangedEvent) => {
+      repositoriesChanged: async (
+        connection: GitConnectionDomain,
+        _event: RepositoriesChangedEvent,
+      ) => {
         // a full reconcile is simpler and more robust than applying the added/removed lists
         await this.syncConnection(connection.id);
       },
@@ -195,6 +244,7 @@ export class GitRepositoryService {
     }
 
     const changes: GitRepositoryChanges = {};
+    let disconnectedReason: GitProviderRepositoryDisconnectedPayload['reason'] | null = null;
     switch (event.action) {
       case 'renamed': {
         const fullName = event.repository.fullName;
@@ -223,13 +273,19 @@ export class GitRepositoryService {
       case 'deleted':
       case 'transferred':
         changes.status = 'disconnected';
+        disconnectedReason = event.action;
         break;
     }
     const changed = Object.fromEntries(
-      Object.entries(changes).filter(([key, value]) => row[key as keyof GitRepositoryRow] !== value),
+      Object.entries(changes).filter(
+        ([key, value]) => row[key as keyof GitRepositoryRow] !== value,
+      ),
     );
     if (Object.keys(changed).length === 0) return;
     await this.repositories.update(row.id, changed);
+    if (disconnectedReason && changed.status === 'disconnected') {
+      await this.publishDisconnected(row, disconnectedReason);
+    }
   }
 
   private async runSync(connectionId: string): Promise<SyncSummary> {
@@ -237,13 +293,13 @@ export class GitRepositoryService {
     if (!connection) throw new GitRepositoryError('not_found');
     if (connection.status === 'removed') throw new GitRepositoryError('connection_removed');
     if (connection.status === 'suspended') {
-      await this.connections.update(connection.id, { lastError: 'connection_suspended' });
+      await this.recordSyncFailure(connection, 'connection_suspended');
       throw new GitRepositoryError('connection_suspended');
     }
 
     const provider = this.gateway.provider(connection.provider);
     if (!provider) {
-      await this.connections.update(connection.id, { lastError: 'not_configured' });
+      await this.recordSyncFailure(connection, 'not_configured');
       throw new GitRepositoryError('not_configured');
     }
 
@@ -252,7 +308,7 @@ export class GitRepositoryService {
       remote = await provider.listRepositories(connection.externalId);
     } catch (error) {
       const code = errorCode(error);
-      await this.connections.update(connection.id, { lastError: code });
+      await this.recordSyncFailure(connection, code);
       log.warn(
         { connectionId: connection.id, code },
         '[git-repositories] could not list the repositories of a connection',
@@ -342,6 +398,7 @@ export class GitRepositoryService {
       if (seen.has(externalId) || row.status === 'disconnected') continue;
       await this.repositories.update(row.id, { status: 'disconnected', lastSyncedAt: at });
       summary.disconnected += 1;
+      await this.publishDisconnected(row, 'unavailable');
     }
     return summary;
   }

@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   permission: vi.fn(),
   service: vi.fn(),
   overview: vi.fn(),
+  runRows: vi.fn(),
   weights: vi.fn(),
 }));
 vi.mock('#modules/code-report', () => ({
@@ -12,11 +13,14 @@ vi.mock('#modules/code-report', () => ({
     getByProjectIdAndSlug: mocks.service,
     getRiskWeightsByProjectId: mocks.weights,
   },
-  codeReportAnalysisService: { getServiceOverview: mocks.overview },
+  codeReportAnalysisService: { getServiceOverview: mocks.overview, listRunRows: mocks.runRows },
 }));
 vi.mock('#modules/git-providers', () => ({
   gitRepositoryService: { findByService: async () => null },
+  gitConnectionService: { listByOrganization: async () => [] },
   repositoryAssignmentService: {},
+  manualAnalysisService: {},
+  analysisWorkersEnabled: () => true,
 }));
 vi.mock('#lib/server/git-connections', () => ({
   canManageProjectRepositories: async () => false,
@@ -33,6 +37,7 @@ const event = () =>
   ({
     parent: async () => ({ project: { id: 'project', organization: { id: 'org' } } }),
     params: { serviceSlug: 'api' },
+    url: new URL('http://localhost/org/o/projects/p/code-report/services/api'),
     locals: { user: { id: 'user' }, logger },
   }) as never;
 
@@ -41,6 +46,7 @@ beforeEach(() => {
   mocks.permission.mockResolvedValue(true);
   mocks.service.mockResolvedValue({ id: 'service', tools: ['custom'] });
   mocks.weights.mockResolvedValue({ critical: 10, high: 6, medium: 3, low: 1 });
+  mocks.runRows.mockResolvedValue([]);
   mocks.overview.mockResolvedValue({
     latestAnalysis: { id: 'current' },
     latestByTool: { trivy: { id: 'current' } },

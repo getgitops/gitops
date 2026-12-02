@@ -1,4 +1,5 @@
 import { createLogger } from '#lib/server/logger';
+import type { GitProviderId } from '../domain/git-provider';
 import { shouldAnalyze, type AnalyzeDecision } from '../domain/analysis-settings';
 import type { GitConnectionDomain } from '../domain/git-connection.domain';
 import type { PushEvent } from '../domain/git-events';
@@ -8,9 +9,11 @@ import type { ServiceGateway } from './ports';
 
 const log = createLogger('git-push');
 
-/** A push that passed `shouldAnalyze`: what the analysis queue (#158) needs to enqueue a job. */
+/** A push that passed `shouldAnalyze`: what the analysis queue needs to enqueue a job. */
 export type AcceptedPush = {
   organizationId: string;
+  projectId: string;
+  provider: GitProviderId;
   connectionId: string;
   repositoryId: string;
   serviceId: string;
@@ -21,8 +24,8 @@ export type AcceptedPush = {
 
 /**
  * Evaluates a push webhook: finds the catalog repository and its service, resolves the effective
- * settings and decides with `shouldAnalyze`. The decision is only logged for now; accepted pushes
- * go to `onPushAccepted` (a no-op until the queue exists, #158). Never throws: a failing push must
+ * settings and decides with `shouldAnalyze`. Accepted pushes
+ * go to `onPushAccepted` (the analysis queue). Never throws: a failing push must
  * not fail the webhook delivery.
  */
 export class PushAnalysisService {
@@ -62,6 +65,8 @@ export class PushAnalysisService {
       if (decision.analyze) {
         await this.onPushAccepted({
           organizationId: connection.organizationId,
+          projectId: service.projectId,
+          provider: repository.provider,
           connectionId: connection.id,
           repositoryId: repository.id,
           serviceId: service.id,

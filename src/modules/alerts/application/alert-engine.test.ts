@@ -77,6 +77,7 @@ function completed(
       analysisId: 'analysis-1',
       serviceId: 'svc-gateway',
       tool: 'trivy',
+      trigger: 'push',
       gitInfo: { repositoryUrl: null, branch: 'main', commit: null, version: null },
       summary: {
         critical: 1,

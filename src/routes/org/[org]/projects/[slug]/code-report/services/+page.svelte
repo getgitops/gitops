@@ -6,6 +6,8 @@
   import { Field, Modal, toast } from '#lib/components/ui';
   import { _, locale } from '#lib/i18n';
   import AddRepositoriesModal from './AddRepositoriesModal.svelte';
+  import ProviderIcon from '#lib/components/code-report/ProviderIcon.svelte';
+  import ServiceSourceBadge from '#lib/components/code-report/ServiceSourceBadge.svelte';
   import type { AvailableRepository, ServiceRepository } from './types';
 
   type SeverityCounts = {
@@ -44,6 +46,8 @@
       services: ServiceRow[];
       project?: { slug?: string; organization?: { slug?: string | null } | null };
       canCreate: boolean;
+      /** the GitHub App is configured in this GitOps */
+      githubEnabled: boolean;
       repositories: {
         canAdd: boolean;
         available: AvailableRepository[];
@@ -87,6 +91,13 @@
   }
 
   let repositoriesOpen = $state(false);
+  const connectGithub = $derived(
+    data.githubEnabled && data.repositories.canAdd && data.services.length === 0,
+  );
+  const integrationsHref = $derived(`/org/${orgSlug}/settings/integrations`);
+  const needsConnection = $derived(
+    data.repositories.connections.length === 0 && data.repositories.canReadIntegrations,
+  );
 
   // ---------- creación ----------
 
@@ -174,7 +185,7 @@
       {#if data.repositories.canAdd}
         <button
           type="button"
-          class="k-btn k-btn-secondary"
+          class="k-btn {connectGithub ? 'k-btn-primary' : 'k-btn-secondary'}"
           onclick={() => (repositoriesOpen = true)}
           data-testid="add-repositories"
         >
@@ -182,7 +193,11 @@
         </button>
       {/if}
       {#if data.canCreate}
-        <button type="button" class="k-btn k-btn-primary" onclick={openModal}>
+        <button
+          type="button"
+          class="k-btn {connectGithub ? 'k-btn-secondary' : 'k-btn-primary'}"
+          onclick={openModal}
+        >
           <Plus class="h-4 w-4" />{$_('codeReport.services.addService')}
         </button>
       {/if}
@@ -215,13 +230,41 @@
     >
       <span class="grid h-12 w-12 place-items-center rounded-full bg-white/4 text-2xl">🦊</span>
       <p class="mt-3 text-sm font-medium text-white">{$_('codeReport.services.empty')}</p>
-      <p class="mt-1 max-w-sm text-sm text-fg-muted">
-        Crea un servicio y envía su primer análisis desde tu pipeline de CI.
-      </p>
-      {#if data.canCreate}
-        <button type="button" class="k-btn k-btn-secondary k-btn-sm mt-4" onclick={openModal}>
-          <Plus class="h-3.5 w-3.5" />{$_('codeReport.services.addService')}
-        </button>
+      {#if connectGithub}
+        <p class="mt-1 max-w-md text-sm text-fg-muted">{$_('codeReport.onboarding.githubHelp')}</p>
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-2" data-testid="onboarding-github">
+          {#if needsConnection}
+            <a href={integrationsHref} class="k-btn k-btn-primary" data-testid="onboarding-connect">
+              <ProviderIcon provider="github" class="h-4 w-4" />{$_('codeReport.onboarding.connectGithub')}
+            </a>
+          {:else}
+            <button
+              type="button"
+              class="k-btn k-btn-primary"
+              onclick={() => (repositoriesOpen = true)}
+              data-testid="onboarding-add-repositories"
+            >
+              <ProviderIcon provider="github" class="h-4 w-4" />{$_('codeReport.onboarding.addRepositories')}
+            </button>
+          {/if}
+        </div>
+        {#if data.canCreate}
+          <div class="mt-6 border-t border-white/8 pt-4" data-testid="onboarding-alternative">
+            <p class="text-xs text-fg-subtle">{$_('codeReport.onboarding.alternative')}</p>
+            <button type="button" class="k-btn k-btn-ghost k-btn-sm mt-2" onclick={openModal}>
+              <Plus class="h-3.5 w-3.5" />{$_('codeReport.onboarding.useCli')}
+            </button>
+          </div>
+        {/if}
+      {:else}
+        <p class="mt-1 max-w-sm text-sm text-fg-muted">
+          Crea un servicio y envía su primer análisis desde tu pipeline de CI.
+        </p>
+        {#if data.canCreate}
+          <button type="button" class="k-btn k-btn-secondary k-btn-sm mt-4" onclick={openModal}>
+            <Plus class="h-3.5 w-3.5" />{$_('codeReport.services.addService')}
+          </button>
+        {/if}
       {/if}
     </div>
   {:else if filteredServices.length === 0}
@@ -255,23 +298,8 @@
           </div>
 
           {#if service.repository}
-            <div class="relative z-10 mt-3 flex flex-wrap items-center gap-1.5">
-              <a
-                href={service.repository.htmlUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="k-badge max-w-full gap-1 hover:text-white"
-                title={service.repository.fullName}
-                data-testid="service-repository"
-              >
-                <GitBranch class="h-3 w-3 shrink-0" />
-                <span class="truncate font-mono"
-                  >{service.repository.owner}/{service.repository.name}</span
-                >
-              </a>
-              {#if service.repository.disconnected}
-                <span class="k-badge k-badge-warn">{$_('codeReport.repositories.disconnected')}</span>
-              {/if}
+            <div class="relative z-10 mt-3">
+              <ServiceSourceBadge repository={service.repository} compact />
             </div>
           {/if}
 

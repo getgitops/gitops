@@ -1,21 +1,22 @@
+import type { GitProviderId } from '../domain/git-provider';
 import { createLogger } from '#lib/server/logger';
-import {
-  GitRepositoryError,
-  type GitRepositoryRow,
-} from '../domain/git-repository.domain';
+import { publishAfterWrite } from '#lib/server/events';
+import { GitRepositoryError, type GitRepositoryRow } from '../domain/git-repository.domain';
 import type { GitConnectionRepositoryPort } from '../infrastructure/repositories/git-connection.repository';
 import type { GitRepositoryRepositoryPort } from '../infrastructure/repositories/git-repository.repository';
 import type { ProjectGateway, ProjectRef, ServiceGateway } from './ports';
+import { repositoryPayload, type GitProviderEventPublisher } from './provider-events';
 
 const log = createLogger('git-repositories');
 
-/** What `onAssigned` receives after each successful assignment (the analysis queue, #158, plugs in here). */
+/** What `onAssigned` receives after each successful assignment (the analysis queue plugs in here). */
 export type RepositoryAssignment = {
   organizationId: string;
   projectId: string;
   serviceId: string;
   repositoryId: string;
   connectionId: string;
+  provider: GitProviderId;
   defaultBranch: string;
 };
 
@@ -28,7 +29,14 @@ export type AssignInput = {
 };
 
 export type AssignResult = {
-  created: { repositoryId: string; serviceId: string; slug: string; slugAdjusted: boolean }[];
+  created: {
+    repositoryId: string;
+    serviceId: string;
+    slug: string;
+    slugAdjusted: boolean;
+    /** the initial analysis was queued (false: workers off, automatic analysis off, queue full…) */
+    analysisQueued: boolean;
+  }[];
   failed: { repositoryId: string; code: string }[];
 };
 
@@ -44,10 +52,14 @@ export class RepositoryAssignmentService {
     private readonly repositories: GitRepositoryRepositoryPort,
     private readonly services: ServiceGateway,
     private readonly projects: ProjectGateway,
-    /** called after each successful assignment; no-op until the analysis queue exists (#158) */
-    private readonly onAssigned: (assignment: RepositoryAssignment) => void | Promise<void> = () => {},
+    /** called after each successful assignment; `index.ts` queues the initial analysis */
+    private readonly onAssigned: (
+      assignment: RepositoryAssignment,
+    ) => void | boolean | Promise<void | boolean> = () => {},
     /** the organization's default tools, copied into each service created from a repository */
     private readonly defaultTools?: (organizationId: string) => Promise<string[]>,
+    /** `git_provider.repository.assigned` / `.unassigned`, published after the catalog row is written */
+    private readonly events?: GitProviderEventPublisher,
   ) {}
 
   /** `available`, non-archived repositories of the active connections of the project's organization. */
@@ -101,6 +113,13 @@ export class RepositoryAssignmentService {
         projectId: null,
         serviceId: null,
       });
+      await publishAfterWrite(
+        this.events,
+        log,
+        'git_provider.repository.unassigned',
+        { ...repositoryPayload(repository), serviceDeleted: input.deleteService },
+        { organizationId: repository.organizationId, projectId: input.projectId },
+      );
     });
   }
 
@@ -117,13 +136,27 @@ export class RepositoryAssignmentService {
         const done = input.serviceId
           ? await this.link(project, repositoryId, input.serviceId)
           : await this.create(project, repositoryId);
-        result.created.push({ repositoryId, ...done.service });
-        await this.notify(done.repository, project, done.service.serviceId);
+        await publishAfterWrite(
+          this.events,
+          log,
+          'git_provider.repository.assigned',
+          repositoryPayload({
+            ...done.repository,
+            projectId: project.id,
+            serviceId: done.service.serviceId,
+          }),
+          { organizationId: done.repository.organizationId, projectId: project.id },
+        );
+        const analysisQueued = await this.notify(done.repository, project, done.service.serviceId);
+        result.created.push({ repositoryId, ...done.service, analysisQueued });
       } catch (error) {
         if (error instanceof GitRepositoryError) {
           result.failed.push({ repositoryId, code: error.code });
         } else {
-          log.error({ err: error, repositoryId }, '[git-repositories] assigning a repository failed');
+          log.error(
+            { err: error, repositoryId },
+            '[git-repositories] assigning a repository failed',
+          );
           result.failed.push({ repositoryId, code: 'service_failed' });
         }
       }
@@ -183,7 +216,8 @@ export class RepositoryAssignmentService {
   private async link(project: ProjectRef, repositoryId: string, serviceId: string) {
     const repository = await this.takeable(project, repositoryId);
     const service = await this.services.find(serviceId);
-    if (!service || service.projectId !== project.id) throw new GitRepositoryError('service_not_found');
+    if (!service || service.projectId !== project.id)
+      throw new GitRepositoryError('service_not_found');
     if (service.source) throw new GitRepositoryError('service_linked');
 
     await this.services.setSource(service.id, {
@@ -192,7 +226,10 @@ export class RepositoryAssignmentService {
       repositoryId: repository.id,
     });
     await this.markAssigned(repository, project, service.id);
-    return { repository, service: { serviceId: service.id, slug: service.slug, slugAdjusted: false } };
+    return {
+      repository,
+      service: { serviceId: service.id, slug: service.slug, slugAdjusted: false },
+    };
   }
 
   private markAssigned(repository: GitRepositoryRow, project: ProjectRef, serviceId: string) {
@@ -203,18 +240,29 @@ export class RepositoryAssignmentService {
     });
   }
 
-  private async notify(repository: GitRepositoryRow, project: ProjectRef, serviceId: string) {
+  /** `true` when the initial analysis was queued. */
+  private async notify(
+    repository: GitRepositoryRow,
+    project: ProjectRef,
+    serviceId: string,
+  ): Promise<boolean> {
     try {
-      await this.onAssigned({
+      const queued = await this.onAssigned({
         organizationId: repository.organizationId,
         projectId: project.id,
         serviceId,
         repositoryId: repository.id,
         connectionId: repository.connectionId,
+        provider: repository.provider,
         defaultBranch: repository.defaultBranch,
       });
+      return queued === true;
     } catch (error) {
-      log.error({ err: error, repositoryId: repository.id }, '[git-repositories] onAssigned failed');
+      log.error(
+        { err: error, repositoryId: repository.id },
+        '[git-repositories] onAssigned failed',
+      );
+      return false;
     }
   }
 

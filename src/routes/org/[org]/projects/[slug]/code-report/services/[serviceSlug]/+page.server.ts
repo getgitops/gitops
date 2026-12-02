@@ -4,17 +4,25 @@ import { projectService } from '#modules/projects';
 import { cancanService } from '#modules/auth';
 import {
   ANALYSIS_TOOLS,
+  gitConnectionService,
   analysisSettingsService,
+  analysisWorkersEnabled,
   gitRepositoryService,
+  manualAnalysisService,
   repositoryAssignmentService,
 } from '#modules/git-providers';
 import { analysisFieldErrors, readBranchPatterns } from '#lib/server/analysis-settings';
 import { canManageProjectRepositories, repositoryErrorCode } from '#lib/server/git-connections';
+import {
+  DEFAULT_RUNS_LIMIT,
+  MAX_RUNS_LIMIT,
+  groupAnalysisRuns,
+} from '#lib/code-report/analysis-runs';
 import { loadServiceMonitors } from '#lib/server/monitoring/service-monitors';
 
 const CODE_REPORT_TOOLS = ['trivy', 'syft', 'sbom', 'gitleaks'];
 
-export async function load({ parent, params, locals }) {
+export async function load({ parent, params, locals, url }) {
   const startedAt = performance.now();
   const { project } = await parent();
 
@@ -60,12 +68,19 @@ export async function load({ parent, params, locals }) {
     throw err;
   }
   const analysesStartedAt = performance.now();
+  const requested = Number.parseInt(url.searchParams.get('runs') ?? '', 10);
+  const runsLimit = Number.isFinite(requested)
+    ? Math.min(Math.max(requested, DEFAULT_RUNS_LIMIT), MAX_RUNS_LIMIT)
+    : DEFAULT_RUNS_LIMIT;
   try {
-    const [overview, riskWeights, monitoring] = await Promise.all([
+    const [overview, riskWeights, monitoring, runRows] = await Promise.all([
       codeReportAnalysisService.getServiceOverview(service.id),
       codeReportService.getRiskWeightsByProjectId(project.id),
       loadServiceMonitors(locals, project, service.id),
+      codeReportAnalysisService.listRunRows(service.id, (runsLimit + 1) * 6),
     ]);
+    const allRuns = groupAnalysisRuns(runRows, runsLimit + 1);
+    const runs = allRuns.slice(0, runsLimit);
     const { latestAnalysis, latestByTool, analysisHistory } = overview;
     for (const tool of [...(service.tools ?? []), ...CODE_REPORT_TOOLS]) {
       if (!Object.hasOwn(latestByTool, tool)) latestByTool[tool] = null;
@@ -91,6 +106,13 @@ export async function load({ parent, params, locals }) {
         ])
       : [false, false];
 
+    const connection =
+      repository && canReadRepository && project.organization?.id
+        ? (await gitConnectionService.listByOrganization(project.organization.id)).find(
+            (candidate) => candidate.id === repository.connectionId,
+          )
+        : undefined;
+
     // analysis on push only applies to services connected to a repository
     const organizationId = project.organization?.id;
     const analysis =
@@ -108,6 +130,7 @@ export async function load({ parent, params, locals }) {
                 override: service.analysisSettings ?? null,
                 tools: [...ANALYSIS_TOOLS],
                 defaultBranch: repository?.defaultBranch ?? null,
+                workersEnabled: analysisWorkersEnabled(),
               };
             })
         : null;
@@ -124,8 +147,15 @@ export async function load({ parent, params, locals }) {
               fullName: repository.fullName,
               htmlUrl: repository.htmlUrl,
               disconnected: repository.status === 'disconnected',
+              provider: repository.provider,
+              connectionName: connection?.name ?? null,
+              defaultBranch: repository.defaultBranch,
+              lastTrigger: runs[0]?.trigger ?? null,
             }
           : null,
+      runs,
+      runsLimit,
+      hasMoreRuns: allRuns.length > runsLimit && runsLimit < MAX_RUNS_LIMIT,
       canRemoveRepository: Boolean(repository && canReadRepository && canRemoveRepository),
       service,
       latestAnalysis,
@@ -242,6 +272,46 @@ export const actions = {
       });
     }
     return { analysisSaved: true };
+  },
+
+  /** "Analyze now": queues the default branch of a service connected to a repository (1 per minute). */
+  analyzeNow: async ({ params, locals }) => {
+    const project = await projectService.getProjectBySlug(params.slug);
+    const canUpdate = await cancanService.canSessionUser(
+      locals.user,
+      'project:codereport:reports:update',
+      {
+        scope: 'project',
+        projectId: project.id,
+        organizationId: project.organization?.id,
+      },
+    );
+    if (!canUpdate) return fail(403, { analyzeError: 'forbidden' });
+
+    let service;
+    try {
+      service = await codeReportService.getByProjectIdAndSlug(project.id, params.serviceSlug);
+    } catch {
+      return fail(404, { analyzeError: 'not_found' });
+    }
+    if (!service.source) return fail(400, { analyzeError: 'not_connected' });
+
+    const result = await manualAnalysisService.analyzeNow(service.id);
+    if (result.queued) return { analyzeQueued: true };
+    switch (result.reason) {
+      case 'rate_limited':
+        return fail(429, { analyzeError: 'rate_limited' });
+      case 'queue_full':
+        return fail(503, { analyzeError: 'queue_full' });
+      case 'disabled':
+        return fail(409, { analyzeError: 'disabled' });
+      case 'not_found':
+        return fail(404, { analyzeError: 'not_found' });
+      case 'not_connected':
+        return fail(400, { analyzeError: 'not_connected' });
+      default:
+        return fail(500, { analyzeError: 'failed' });
+    }
   },
 
   uploadAnalysis: async ({ request, params, locals }) => {

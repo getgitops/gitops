@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RecordingEventBus } from '#lib/server/events/testing';
 import { signToken } from '#lib/server/infra/tokens';
 import { GitConnectionError } from '../domain/git-connection.domain';
 import type { GitProvider, GitProviderId } from '../domain/git-provider';
@@ -40,13 +41,16 @@ function createFixture() {
   };
   let clock = 1_700_000_000_000;
   let ids = 0;
+  const events = new RecordingEventBus();
   const service = new GitConnectionService(repository, gateway, {
     secret: () => SECRET,
     nonces: new UsedNonces(),
     now: () => clock,
     generateId: () => `conn-${++ids}`,
+    events,
   });
   return {
+    events,
     repository,
     provider,
     service,
@@ -210,6 +214,40 @@ describe('GitConnectionService', () => {
       expect(fx.repository.rows).toHaveLength(1);
     });
 
+    it('publishes connection.created after saving, never with secrets', async () => {
+      const { connection } = await complete(fx);
+
+      expect(fx.events.types()).toEqual(['git_provider.connection.created']);
+      const [event] = fx.events.ofType('git_provider.connection.created');
+      expect(event.scope).toEqual({ organizationId: 'org-1' });
+      expect(event.payload).toEqual({
+        connectionId: connection.id,
+        name: 'acme',
+        provider: 'github',
+        accountLogin: 'acme',
+        reactivated: false,
+      });
+      expect(JSON.stringify(event.payload)).not.toContain('code-1');
+    });
+
+    it('publishes connection.created with reactivated when a removed one comes back', async () => {
+      const { connection } = await complete(fx);
+      await fx.service.remove(connection.id, 'org-1');
+      fx.events.clear();
+
+      await complete(fx);
+
+      expect(fx.events.ofType('git_provider.connection.created').map((e) => e.payload)).toEqual([
+        expect.objectContaining({ connectionId: connection.id, reactivated: true }),
+      ]);
+    });
+
+    it('publishes nothing when the connection is refused', async () => {
+      await codeOf(complete(fx, { code: '' }));
+      await codeOf(complete(fx, { state: 'tampered' }));
+      expect(fx.events.events).toEqual([]);
+    });
+
     it('allows several connections in the same organization', async () => {
       await complete(fx);
       await complete(fx, { installationId: '1002' });
@@ -297,6 +335,26 @@ describe('GitConnectionService', () => {
       expect(removed.status).toBe('removed');
       expect(fx.repository.rows).toHaveLength(1);
       expect((await fx.service.listByOrganization('org-1'))[0].status).toBe('removed');
+    });
+
+    it('publishes connection.removed once, after the write', async () => {
+      const connection = await connect();
+      fx.events.clear();
+      await fx.service.remove(connection.id, 'org-1');
+      await fx.service.remove(connection.id, 'org-1');
+
+      expect(fx.repository.rows[0].status).toBe('removed');
+      expect(fx.events.ofType('git_provider.connection.removed')).toHaveLength(1);
+      const [event] = fx.events.ofType('git_provider.connection.removed');
+      expect(event.scope).toEqual({ organizationId: 'org-1' });
+      expect(event.payload).toMatchObject({ connectionId: connection.id, reason: 'user' });
+    });
+
+    it('does not publish when the connection belongs to another organization', async () => {
+      const connection = await connect();
+      fx.events.clear();
+      await codeOf(fx.service.remove(connection.id, 'org-2'));
+      expect(fx.events.events).toEqual([]);
     });
 
     it('tells the catalog when a connection is removed, once', async () => {

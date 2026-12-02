@@ -1,6 +1,6 @@
 import type { EventBus } from '#lib/server/events';
 export { resolveProjectScope, type ProjectScopeLookup } from '#lib/server/events/scope';
-import type { CodeReportEventGitInfo } from '#lib/events/domain-events';
+import type { CodeReportAnalysisTrigger, CodeReportEventGitInfo } from '#lib/events/domain-events';
 import type { CodeReportGitInfo } from '../domain/code-report-analysis.domain';
 
 /** What the code-report services need from the bus. */
@@ -16,4 +16,11 @@ export function eventGitInfo(
     commit: gitInfo?.commit ?? null,
     version: gitInfo?.version ?? null,
   };
+}
+
+const TRIGGERS: readonly CodeReportAnalysisTrigger[] = ['manual', 'push', 'initial_sync', 'ci'];
+
+/** What started the analysis; rows without a (known) trigger come from the CLI / Action reports. */
+export function eventTrigger(trigger: string | null | undefined): CodeReportAnalysisTrigger {
+  return TRIGGERS.find((candidate) => candidate === trigger) ?? 'ci';
 }

@@ -41,7 +41,8 @@ export type EventModule =
   | 'monitoring'
   | 'notifications'
   | 'state_iac'
-  | 'cve_feed';
+  | 'cve_feed'
+  | 'git_providers';
 
 export type EventDefinitionScope = 'organization' | 'project';
 

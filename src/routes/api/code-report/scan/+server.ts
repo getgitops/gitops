@@ -190,6 +190,7 @@ export async function POST({ request, locals }) {
         serviceId: serviceCodeReport?.id || '',
         tool: body.tool,
         gitInfo: normalizeGitInfo(body.gitInfo),
+        trigger: 'ci',
       });
       log.debug({ analysisId: analysis?.id }, 'analysis started');
       message = `Scan in progress with tool ${body.tool}.`;

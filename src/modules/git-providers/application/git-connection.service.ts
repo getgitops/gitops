@@ -5,8 +5,13 @@ import {
   normalizeConnectionName,
   type GitConnectionRow,
 } from '../domain/git-connection.domain';
+import { createLogger } from '#lib/server/logger';
+import { publishAfterWrite } from '#lib/server/events';
 import { GitProviderError, type GitProvider, type GitProviderId } from '../domain/git-provider';
 import type { GitConnectionRepositoryPort } from '../infrastructure/repositories/git-connection.repository';
+import { connectionPayload, type GitProviderEventPublisher } from './provider-events';
+
+const log = createLogger('git-connections');
 
 const STATE_PURPOSE = 'git-connect';
 export const CONNECT_STATE_TTL_MS = 15 * 60 * 1000;
@@ -51,6 +56,8 @@ export type GitConnectionServiceOptions = {
   generateId?: () => string;
   /** runs after a connection is removed: the repository catalog disconnects its repositories */
   onRemoved?: (connection: GitConnectionDomain) => Promise<void> | void;
+  /** `git_provider.connection.created` / `.removed` are published here, after the write */
+  events?: GitProviderEventPublisher;
 };
 
 export type BeginConnectInput = {
@@ -178,8 +185,9 @@ export class GitConnectionService {
         repositorySelection: account.repositorySelection,
         lastError: null,
       });
-      const reactivated = await this.connections.findById(existing.id);
-      return { connection: reactivated ?? existing, organizationId };
+      const reactivated = (await this.connections.findById(existing.id)) ?? existing;
+      await this.publishCreated(reactivated, true);
+      return { connection: reactivated, organizationId };
     }
 
     const at = new Date(this.now()).toISOString();
@@ -200,7 +208,9 @@ export class GitConnectionService {
       updatedAt: at,
     };
     await this.connections.create(row);
-    return { connection: new GitConnectionDomain(row), organizationId };
+    const connection = new GitConnectionDomain(row);
+    await this.publishCreated(connection, false);
+    return { connection, organizationId };
   }
 
   async rename(id: string, organizationId: string, name: unknown): Promise<GitConnectionDomain> {
@@ -218,7 +228,24 @@ export class GitConnectionService {
     if (connection.status === 'removed') return connection;
     await this.connections.update(id, { status: 'removed' });
     await this.options.onRemoved?.(connection);
+    await publishAfterWrite(
+      this.options.events,
+      log,
+      'git_provider.connection.removed',
+      { ...connectionPayload(connection), reason: 'user' },
+      { organizationId },
+    );
     return (await this.connections.findById(id)) ?? connection;
+  }
+
+  private publishCreated(connection: GitConnectionDomain, reactivated: boolean) {
+    return publishAfterWrite(
+      this.options.events,
+      log,
+      'git_provider.connection.created',
+      { ...connectionPayload(connection), reactivated },
+      { organizationId: connection.organizationId },
+    );
   }
 
   /** A connection of that organization; any other id is `not_found`, as if it did not exist. */

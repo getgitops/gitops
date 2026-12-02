@@ -98,6 +98,8 @@ describe('PushAnalysisService', () => {
     expect(await fx.handler.handle(connection, event('main'))).toEqual({ analyze: true, reason: 'ok' });
     expect(fx.onAccepted).toHaveBeenCalledWith({
       organizationId: 'org-1',
+      projectId: 'project-1',
+      provider: 'github',
       connectionId: 'conn-1',
       repositoryId: 'repo-1',
       serviceId: 'svc-1',

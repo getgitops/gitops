@@ -3,6 +3,8 @@ import { codeReportService, codeReportAnalysisService } from '#modules/code-repo
 import { projectService } from '#modules/projects';
 import { cancanService } from '#modules/auth';
 import {
+  analysisWorkersEnabled,
+  readGithubAppConfig,
   gitConnectionService,
   gitRepositoryService,
   repositoryAssignmentService,
@@ -66,7 +68,9 @@ export async function load({ parent, locals }) {
         ...service,
         lastScanAt: analysis?.createdAt ?? null,
         severity: summary?.vulnerabilities ?? null,
-        repository: repositories.byService[service.id] ?? null,
+        repository: repositories.byService[service.id]
+          ? { ...repositories.byService[service.id], lastTrigger: analysis?.trigger ?? null }
+          : null,
       };
     }),
   );
@@ -74,6 +78,7 @@ export async function load({ parent, locals }) {
   return {
     services: servicesWithSeverity,
     canCreate,
+    githubEnabled: readGithubAppConfig().enabled,
     repositories: {
       canAdd: canAddRepositories,
       available: repositories.available,
@@ -89,6 +94,9 @@ type RepositoryView = {
   fullName: string;
   htmlUrl: string;
   disconnected: boolean;
+  provider: string;
+  connectionName: string | null;
+  defaultBranch: string;
 };
 
 /**
@@ -118,6 +126,12 @@ async function loadRepositories(input: {
 
   const byService: Record<string, RepositoryView> = {};
   if (input.canRead) {
+    const names = new Map(
+      (await gitConnectionService.listByOrganization(input.organizationId)).map((connection) => [
+        connection.id,
+        connection.name,
+      ]),
+    );
     for (const row of await gitRepositoryService.listByProject(
       input.organizationId,
       input.projectId,
@@ -129,6 +143,9 @@ async function loadRepositories(input: {
         fullName: row.fullName,
         htmlUrl: row.htmlUrl,
         disconnected: row.status === 'disconnected',
+        provider: row.provider,
+        connectionName: names.get(row.connectionId) ?? null,
+        defaultBranch: row.defaultBranch,
       };
     }
   }
@@ -216,7 +233,7 @@ export const actions = {
         repositoryIds,
         actorUserId: locals.user.id,
       });
-      return { repositoriesAssigned: result };
+      return { repositoriesAssigned: result, workersEnabled: analysisWorkersEnabled() };
     } catch (cause) {
       return fail(400, { repositoriesError: repositoryErrorCode(cause) });
     }
