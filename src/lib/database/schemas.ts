@@ -182,6 +182,12 @@ export const CodeReportServiceEntity = entity('code_report_services', {
   tools: json()
     .notNull()
     .$defaultFn(() => ['trivy']),
+  // `{ provider, connectionId, repositoryId }` when the service was created from a connected
+  // repository (docs/adr/0007-repo-discovery.md); null for CLI-only services
+  source: json(),
+  // `{ autoAnalyze, branches }` overrides the organization defaults for analysis on push
+  // (`git_provider_settings`); null inherits them. The service's tools stay in `tools`.
+  analysisSettings: json(),
   createdAt: timestamp()
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
@@ -570,6 +576,55 @@ export const GitConnectionEntity = entity('git_connections', {
   lastSyncedAt: timestamp(),
   // short code (`installation_not_found`, `rate_limited`…), never the provider's message
   lastError: text(),
+  createdAt: timestamp()
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+  updatedAt: timestamp()
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+// Repository catalog of an organization (docs/adr/0007-repo-discovery.md): what its connections
+// can access. `(connectionId, externalId)` is unique, enforced by the service. `status` is
+// available | assigned | disconnected; an assigned repository has its project and service.
+export const GitRepositoryEntity = entity('git_repositories', {
+  id: uuid().primaryKey(),
+  organizationId: uuid().notNull(),
+  connectionId: uuid().notNull(),
+  provider: text().notNull(),
+  // the provider's stable id, never the name
+  externalId: text().notNull(),
+  fullName: text().notNull(),
+  name: text().notNull(),
+  owner: text().notNull(),
+  defaultBranch: text().notNull(),
+  private: bool().notNull().default(false),
+  archived: bool().notNull().default(false),
+  htmlUrl: text().notNull().default(''),
+  status: text().notNull().default('available'),
+  projectId: uuid(),
+  serviceId: uuid(),
+  lastSyncedAt: timestamp(),
+  createdAt: timestamp()
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+  updatedAt: timestamp()
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+// Analysis defaults of an organization (docs/adr/0007-repo-discovery.md), one row per organization
+// (`organizationId` unique, kept by the service). No row = built-in defaults, nothing is written on
+// read. `branches` are glob patterns (empty = the repository's default branch).
+export const GitProviderSettingsEntity = entity('git_provider_settings', {
+  id: uuid().primaryKey(),
+  organizationId: uuid().notNull(),
+  branches: json()
+    .notNull()
+    .$defaultFn(() => []),
+  tools: json()
+    .notNull()
+    .$defaultFn(() => ['trivy', 'syft', 'gitleaks']),
   createdAt: timestamp()
     .notNull()
     .$defaultFn(() => new Date().toISOString()),

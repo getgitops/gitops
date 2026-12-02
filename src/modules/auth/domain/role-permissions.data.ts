@@ -45,6 +45,7 @@ export const PROJECT_ADMIN_PERMISSIONS = [
   'project:codereport:reports:all',
   'project:codereport:dependencies:all',
   'project:codereport:vulnerabilities:all',
+  'project:codereport:repositories:all',
   'project:stateiac:stacks:all',
   'project:stateiac:states:all',
   'project:stateiac:history:all',

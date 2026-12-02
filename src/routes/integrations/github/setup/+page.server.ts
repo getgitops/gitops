@@ -1,7 +1,14 @@
 import { error, redirect } from '@sveltejs/kit';
-import { gitConnectionService, GitConnectionError } from '#modules/git-providers';
+import {
+  gitConnectionService,
+  gitRepositoryService,
+  GitConnectionError,
+} from '#modules/git-providers';
+import { createLogger } from '#lib/server/logger';
 import { organizationService } from '#modules/organization';
 import { canManageConnections } from '#lib/server/git-connections';
+
+const log = createLogger('github-setup');
 
 /**
  * Setup URL of the GitHub App: GitHub sends the user back here after installing it
@@ -45,5 +52,12 @@ export async function load({ url, locals, setHeaders }) {
     }
     throw cause;
   }
+  // the redirect does not wait for it: the page shows "syncing" while `lastSyncedAt` is empty
+  void gitRepositoryService.syncConnection(connectionId).catch((error) => {
+    log.warn(
+      { connectionId, code: (error as { code?: string }).code },
+      '[github-setup] initial sync failed',
+    );
+  });
   throw redirect(303, `${settings}?connected=${encodeURIComponent(connectionId)}`);
 }

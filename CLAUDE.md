@@ -207,8 +207,8 @@ origin of the absolute links in emails (`absoluteUrl()`); only under `vite dev` 
 the origin of the requests the dev server receives instead (`rememberDevOrigin()` in
 `hooks.server.ts`), so they work on port 5173 whatever `ORIGIN` says.
 
-Git providers (ADR 0007): `$modules/git-providers` holds the GitHub App integration so far (no
-repository catalog or analysis yet): `readGithubAppConfig()` (`GITHUB_APP_*`; a missing or invalid value disables it and logs
+Git providers (ADR 0007): `$modules/git-providers` holds the GitHub App integration, the
+repository catalog and its assignment to projects (no analysis yet, that is #158): `readGithubAppConfig()` (`GITHUB_APP_*`; a missing or invalid value disables it and logs
 the reason once, never the secrets), the neutral `GitProvider` interface (installation, repository
 listing, clone credentials scoped to one repository, `userCanAccessInstallation`) with
 `GitProviderError` short codes, `GithubProvider` (App JWT and installation tokens cached in memory,
@@ -229,7 +229,10 @@ unused events and pushes to tags or deleted branches become null) and `GitWebhoo
 events update the status (`deleted` removed, `suspend`/`unsuspend`, `new_permissions_accepted`
 clears `lastError`); `installation_repositories`, `repository` and `push` go to the injected
 `GitEventHandlers`, skipped for removed connections. Those handlers (catalog sync #155, analysis
-queue #158) only log for now; `connectionRemoved` is the optional hook #155 will use. Fixtures in
+queue #158): `gitWebhookService` is wired with `gitRepositoryService.eventHandlers(loggingEventHandlers)`,
+so `installation_repositories` syncs that connection, `repository` events update the catalog row
+(renamed, archived/unarchived, privatized/publicized; deleted/transferred disconnect it),
+`connectionRemoved` disconnects the repositories and `push` still only logs. Fixtures in
 `test/fixtures/github/`.
 
 Connections (#153): `GitConnectionEntity` (GitDB `git_connections`) is one provider installation of
@@ -245,7 +248,7 @@ steps 1 to 4: valid state of the same user with a single-use nonce kept in memor
 reactivate or `installation_taken`; `setup_action=update` on an existing connection of the same
 organization only returns it and needs no `code`), `rename` and `remove` (another organization's id
 is `not_found`). Failures are `GitConnectionError` with short codes shown as
-`integrations.errors.<code>`. Syncing the catalog is not built yet. Permissions:
+`integrations.errors.<code>`. Permissions:
 `organization:integrations:{read,create,update,delete,all}` (Organization Admin `all`; existing
 roles are not migrated); the layout flag is `canReadOrgIntegrations`. Page
 `/org/<org>/settings/integrations` (sidebar "Integraciones"): list, rename, remove (type the name;
@@ -257,6 +260,61 @@ setup URL is `/integrations/github/setup` (bare layout, needs a session, not pub
 calls `completeConnect` and redirects to the page above; without a valid state (installed from
 github.com) it explains that the connection starts from GitOps. It never logs `code` or `state`.
 A signed-out user is sent to login and comes back to it with its full query (`return-to.ts`).
+
+Analysis settings (#156): organization defaults live in `GitProviderSettingsEntity`
+(`git_provider_settings`, one row per organization kept by `AnalysisSettingsService`; no row = defaults
+`branches: []` and tools trivy/syft/gitleaks, nothing is written on read). A service created from a repository
+(`assignToProject`) gets the organization's default `tools` copied into its own `tools` column; from then on the
+service decides (`updateServiceSettings` writes that column). `CodeReportServiceEntity.analysisSettings`
+(`{ autoAnalyze, branches | null }`, null = inherit; `autoAnalyze` is on without an override) holds the rest.
+`domain/analysis-settings.ts` has the validation (max 20 patterns of 1-100 chars, no whitespace or `? [ ] { } ! : ~ ^ \`;
+`*` stays inside a path segment, `**` crosses `/`, via `minimatch` without braces/extglobs/negation; tools in
+`ANALYSIS_TOOLS`, a stored `sbom` counts as `syft`), `resolveAnalysisSettings` and the pure
+`shouldAnalyze(push, repository, effective)` -> `{ analyze, reason }` (`ok`, `auto_disabled`, `branch_not_matched`,
+`archived`, `not_assigned`, `disconnected`; no patterns = the push payload's current default branch). The `push`
+webhook handler (`PushAnalysisService`) finds the repository by `(connectionId, externalId)`, evaluates and logs the
+decision (never commit messages) and calls `onPushAccepted` in `index.ts`, a no-op where #158 enqueues. Permissions:
+organization defaults use `organization:integrations:read|update` (tab "Análisis" of `/settings/integrations`,
+`?/saveAnalysisDefaults`); a service's card "Análisis automático" (only with `source`) uses
+`project:codereport:reports:update` (`?/saveAnalysisSettings`). Branch patterns go through `BranchPatternsField`:
+a `TagInput` with hidden inputs once hydrated, a comma separated text input (`branchesText`) before that and without JS.
+
+Repository catalog and assignment (#155): `GitRepositoryEntity` (`git_repositories`, unique
+`(connectionId, externalId)` kept by the service; `externalId` is the provider's id, never the name)
+has `status` `available` | `assigned` | `disconnected`, plus `projectId` / `serviceId` once assigned.
+`gitRepositoryService.syncConnection(id)` reconciles `provider.listRepositories` with the catalog
+(new rows `available`, known rows refreshed, missing ones `disconnected` keeping project and service,
+returning ones `assigned` again if their service still exists, else `available`); it only writes
+the rows that change (a row's `lastSyncedAt` moves with its changes, the connection's one on every
+successful sync), dedupes concurrent syncs of one connection, refuses `removed` connections and
+records `connection_suspended` or the `GitProviderError` code in `connection.lastError` (cleared
+on success). `syncOrganization` runs the active ones in series. A connection is synced right after
+`/integrations/github/setup` (also `setup_action=update`, in the background; the page shows
+"Sincronizando…" while `lastSyncedAt` is empty), from the page (`?/sync`, `?/syncAll`, which wait and
+answer with the summary) and by webhooks. `gitConnectionService.remove` calls `onRemoved`, which
+disconnects the repositories. The catalog is shown in the "Repositorios" tab of
+`/org/<org>/settings/integrations` (GET filters `connection`, `status`, `q`).
+`code_report_services.source` (`{ provider, connectionId, repositoryId }`, null for CLI-only
+services and existing rows) links a service to its repository. `repositoryAssignmentService`
+(`assignToProject`, `unassign`, `listAvailableForProject`) creates one service per repository
+(slug from the repository name, suffix `-2`, `-3`… to be unique across **all** projects, which
+`createService` now enforces too), with per-repository error codes (`not_available`, `not_found`
+also for another organization's repository, `service_linked`…) and one operation at a time per
+process; a repository belongs to one project (v1), and a `serviceId` option links it to an existing
+service of the project that has no `source`. `unassign` returns the repository to `available`
+(a `disconnected` one stays so) and either deletes the service or clears its `source`. `registerGitProviders()` (once per
+process, from `hooks.server.ts`) subscribes to `code_report.service.deleted` and `project.deleted`: the
+repository of a deleted service, or every repository of a deleted project, goes back to `available`
+(a `disconnected` one stays so) with `projectId`/`serviceId` null; reads never write. The services page of
+Code Report (project) has "Añadir repositorios" (modal posting to `?/addRepositories`), a repository
+badge on each service with `source` ("Desconectado" if its repository is) and the service page has
+"Quitar repositorio" (`?/removeRepository`, optionally deleting the service). Permissions:
+`project:codereport:repositories:{read,create,delete,all}` (`all` for project admins; existing roles
+are not migrated; read lists, create assigns, delete unassigns, no organization permission needed)
+and `organization:integrations:update` to sync. **Extension point for #158:**
+`RepositoryAssignmentService` takes `onAssigned(assignment)` in its constructor (wired to
+`onRepositoryAssigned` in `index.ts`, which only logs); the analysis queue enqueues the initial
+analysis there.
 
 ## State IaC
 
