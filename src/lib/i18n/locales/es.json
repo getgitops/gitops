@@ -1208,7 +1208,51 @@
       "enabled": "Habilitada",
       "disabled": "Deshabilitada"
     },
-    "servicesTitle": "Servicios de Code Report"
+    "servicesTitle": "Servicios de Code Report",
+    "repositories": {
+      "add": "Añadir repositorios",
+      "title": "Añadir repositorios",
+      "description": "Elige los repositorios de las conexiones de la organización. Se crea un servicio por cada uno.",
+      "searchPlaceholder": "Buscar repositorio…",
+      "connection": "Conexión",
+      "allConnections": "Todas las conexiones",
+      "selected": "Seleccionados: {count}",
+      "create": "Crear servicios",
+      "creating": "Creando…",
+      "none": "No hay repositorios disponibles",
+      "noneHelp": "Todos los repositorios están ya asignados o la sincronización aún no ha terminado.",
+      "noMatch": "Ningún repositorio coincide con tu búsqueda.",
+      "noConnections": "La organización no tiene conexiones",
+      "noConnectionsLink": "Conecta GitHub en los ajustes de la organización para poder añadir repositorios.",
+      "goToIntegrations": "Ir a Integraciones",
+      "noConnectionsAskAdmin": "Pide a un admin de la organización que conecte GitHub.",
+      "created": "Servicios creados: {count}",
+      "slugsAdjusted": "Slugs ajustados por duplicado: {list}.",
+      "failed": "No se pudieron añadir {count} repositorios: {list}.",
+      "fromRepository": "Repositorio",
+      "disconnected": "Desconectado",
+      "private": "Privado",
+      "remove": {
+        "action": "Quitar repositorio",
+        "title": "¿Quitar el repositorio?",
+        "description": "“{name}” volverá a estar disponible para otros proyectos y este servicio dejará de estar vinculado a él.",
+        "alsoDelete": "Borrar también el servicio y todos sus análisis",
+        "confirm": "Quitar repositorio",
+        "done": "Repositorio quitado."
+      },
+      "errors": {
+        "not_found": "No hemos encontrado ese repositorio.",
+        "not_available": "El repositorio ya no está disponible.",
+        "project_not_found": "No hemos encontrado el proyecto.",
+        "service_not_found": "No hemos encontrado ese servicio en el proyecto.",
+        "service_linked": "Ese servicio ya está vinculado a un repositorio.",
+        "service_failed": "No se pudo crear el servicio.",
+        "invalid_request": "La petición no es válida.",
+        "forbidden": "No tienes permiso para hacer esto.",
+        "no_selection": "Selecciona al menos un repositorio.",
+        "actionFailed": "No se pudo completar la acción."
+      }
+    }
   },
   "orgSettings": {
     "title": "Ajustes",
@@ -2917,7 +2961,45 @@
       "rate_limited": "GitHub ha limitado las peticiones.",
       "forbidden": "No tienes permiso para hacer esto.",
       "confirm_name": "El nombre escrito no coincide.",
-      "actionFailed": "No se ha podido completar la acción."
+      "actionFailed": "No se ha podido completar la acción.",
+      "connection_suspended": "La conexión está suspendida en GitHub. Reactívala para sincronizar.",
+      "connection_removed": "La conexión está eliminada."
+    },
+    "tabs": {
+      "label": "Secciones de integraciones",
+      "connections": "Conexiones",
+      "repositories": "Repositorios"
+    },
+    "sync": {
+      "action": "Sincronizar",
+      "all": "Sincronizar todo",
+      "syncing": "Sincronizando…",
+      "last": "Sincronizado {time}",
+      "repositories": "{count} repositorios",
+      "done": "“{name}” sincronizada: {total} repositorios ({added} nuevos, {updated} actualizados, {disconnected} desconectados).",
+      "doneAll": "Conexiones sincronizadas: {count}.",
+      "doneWithErrors": "Conexiones con error: {count}. Revisa el error de cada una."
+    },
+    "catalog": {
+      "searchPlaceholder": "Buscar repositorio…",
+      "connection": "Conexión",
+      "allConnections": "Todas las conexiones",
+      "status": "Estado",
+      "allStatuses": "Todos los estados",
+      "filter": "Filtrar",
+      "empty": "No hay repositorios que mostrar",
+      "emptyHelp": "Sincroniza una conexión para descubrir sus repositorios o cambia los filtros.",
+      "repository": "Repositorio",
+      "visibility": "Visibilidad",
+      "branch": "Rama por defecto",
+      "private": "Privado",
+      "public": "Público",
+      "archived": "Archivado",
+      "statuses": {
+        "available": "Disponible",
+        "assigned": "Asignado",
+        "disconnected": "Desconectado"
+      }
     }
   },
   "stateIac": {

@@ -1208,7 +1208,51 @@
       "enabled": "Enabled",
       "disabled": "Disabled"
     },
-    "servicesTitle": "Code Report Services"
+    "servicesTitle": "Code Report Services",
+    "repositories": {
+      "add": "Add repositories",
+      "title": "Add repositories",
+      "description": "Pick repositories from the organization's connections. One service is created for each.",
+      "searchPlaceholder": "Search repository…",
+      "connection": "Connection",
+      "allConnections": "All connections",
+      "selected": "Selected: {count}",
+      "create": "Create services",
+      "creating": "Creating…",
+      "none": "No repositories available",
+      "noneHelp": "Every repository is already assigned or the sync has not finished yet.",
+      "noMatch": "No repository matches your search.",
+      "noConnections": "The organization has no connections",
+      "noConnectionsLink": "Connect GitHub in the organization settings to add repositories.",
+      "goToIntegrations": "Go to Integrations",
+      "noConnectionsAskAdmin": "Ask an organization admin to connect GitHub.",
+      "created": "Services created: {count}",
+      "slugsAdjusted": "Slugs adjusted because of duplicates: {list}.",
+      "failed": "{count} repositories could not be added: {list}.",
+      "fromRepository": "Repository",
+      "disconnected": "Disconnected",
+      "private": "Private",
+      "remove": {
+        "action": "Remove repository",
+        "title": "Remove the repository?",
+        "description": "“{name}” will be available again for other projects and this service will no longer be linked to it.",
+        "alsoDelete": "Also delete the service and all its analyses",
+        "confirm": "Remove repository",
+        "done": "Repository removed."
+      },
+      "errors": {
+        "not_found": "We could not find that repository.",
+        "not_available": "The repository is no longer available.",
+        "project_not_found": "We could not find the project.",
+        "service_not_found": "We could not find that service in the project.",
+        "service_linked": "That service is already linked to a repository.",
+        "service_failed": "The service could not be created.",
+        "invalid_request": "The request is not valid.",
+        "forbidden": "You are not allowed to do this.",
+        "no_selection": "Select at least one repository.",
+        "actionFailed": "The action could not be completed."
+      }
+    }
   },
   "orgSettings": {
     "title": "Settings",
@@ -2917,7 +2961,45 @@
       "rate_limited": "GitHub rate limited the requests.",
       "forbidden": "You are not allowed to do this.",
       "confirm_name": "The name you typed does not match.",
-      "actionFailed": "The action could not be completed."
+      "actionFailed": "The action could not be completed.",
+      "connection_suspended": "The connection is suspended on GitHub. Reactivate it to sync.",
+      "connection_removed": "The connection was removed."
+    },
+    "tabs": {
+      "label": "Integrations sections",
+      "connections": "Connections",
+      "repositories": "Repositories"
+    },
+    "sync": {
+      "action": "Sync",
+      "all": "Sync all",
+      "syncing": "Syncing…",
+      "last": "Synced {time}",
+      "repositories": "{count} repositories",
+      "done": "“{name}” synced: {total} repositories ({added} new, {updated} updated, {disconnected} disconnected).",
+      "doneAll": "Connections synced: {count}.",
+      "doneWithErrors": "Connections with errors: {count}. Check each one's error."
+    },
+    "catalog": {
+      "searchPlaceholder": "Search repository…",
+      "connection": "Connection",
+      "allConnections": "All connections",
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "filter": "Filter",
+      "empty": "No repositories to show",
+      "emptyHelp": "Sync a connection to discover its repositories or change the filters.",
+      "repository": "Repository",
+      "visibility": "Visibility",
+      "branch": "Default branch",
+      "private": "Private",
+      "public": "Public",
+      "archived": "Archived",
+      "statuses": {
+        "available": "Available",
+        "assigned": "Assigned",
+        "disconnected": "Disconnected"
+      }
     }
   },
   "stateIac": {

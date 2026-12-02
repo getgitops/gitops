@@ -3,6 +3,10 @@ import { CodeReportServiceRepository } from '../infrastructure/repositories/code
 import { ProjectService } from '../../projects/application/project.service';
 import { DEFAULT_RISK_WEIGHTS, type RiskWeights } from '../domain/risk-weights.data';
 import { createLogger } from '#lib/server/logger';
+import {
+  normalizeServiceSlug,
+  type CodeReportServiceSource,
+} from '../domain/code-report-service.domain';
 import { resolveProjectScope, type CodeReportEventPublisher } from './code-report-events';
 
 const log = createLogger('code-report');
@@ -82,14 +86,17 @@ export class CodeReportService {
   }
 
   async createService(input: {
-    project: string;
+    /** project slug; `projectId` can be given instead */
+    project?: string;
+    projectId?: string;
     name: string;
     slug?: string;
     description?: string;
     tags?: string[];
+    source?: CodeReportServiceSource | null;
   }) {
-    const projectSlug = input.project?.trim();
-    if (!projectSlug) {
+    const projectRef = input.project?.trim();
+    if (!projectRef && !input.projectId) {
       throw new Error('Project is required');
     }
 
@@ -102,7 +109,9 @@ export class CodeReportService {
     if (!slug) {
       throw new Error('Service slug is required');
     }
-    const project = await this.projectService.getProjectBySlug(projectSlug);
+    const project = projectRef
+      ? await this.projectService.getProjectBySlug(projectRef)
+      : await this.projectService.getProject(input.projectId as string);
     if (!project) {
       throw new Error('Project not found');
     }
@@ -110,6 +119,10 @@ export class CodeReportService {
     const existing = await this.repository.findBySlug(projectId, slug);
     if (existing) {
       throw new Error('A service with this slug already exists in this project');
+    }
+    // the slug is unique across every project (schema), not only inside this one
+    if (await this.repository.findBySlugGlobal(slug)) {
+      throw new Error('A service with this slug already exists');
     }
 
     await this.repository.create({
@@ -119,7 +132,8 @@ export class CodeReportService {
       name,
       description: input.description?.trim() || undefined,
       tags: this.normalizeTags(input.tags),
-      tools: ['trivy', 'gitleaks', 'sbom']
+      tools: ['trivy', 'gitleaks', 'sbom'],
+      source: input.source ?? null,
     });
 
     const created = await this.repository.findBySlug(projectId, slug);
@@ -134,6 +148,16 @@ export class CodeReportService {
     );
 
     return created.toJson();
+  }
+
+  /** Links a service to a repository, or detaches it with `null`; the service itself is kept. */
+  async setSource(id: string, source: CodeReportServiceSource | null) {
+    const service = await this.repository.findById(id);
+    if (!service) {
+      throw new Error('Service not found');
+    }
+    await this.repository.update(id, { source });
+    return this.getById(id);
   }
 
   async updateService(
@@ -207,12 +231,8 @@ export class CodeReportService {
     return [...new Set(tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0))];
   }
 
-  private normalizeSlug(value: string): string {
-    return value
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
+  normalizeSlug(value: string): string {
+    return normalizeServiceSlug(value);
   }
 
   private resolveRiskWeights(settings: any): RiskWeights {

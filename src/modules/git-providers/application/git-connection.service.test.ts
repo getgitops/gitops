@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signToken } from '#lib/server/infra/tokens';
 import { GitConnectionError } from '../domain/git-connection.domain';
 import type { GitProvider, GitProviderId } from '../domain/git-provider';
@@ -297,6 +297,20 @@ describe('GitConnectionService', () => {
       expect(removed.status).toBe('removed');
       expect(fx.repository.rows).toHaveLength(1);
       expect((await fx.service.listByOrganization('org-1'))[0].status).toBe('removed');
+    });
+
+    it('tells the catalog when a connection is removed, once', async () => {
+      const onRemoved = vi.fn();
+      const service = new GitConnectionService(
+        fx.repository,
+        { provider: () => fx.provider, installUrl: () => null },
+        { secret: () => SECRET, nonces: new UsedNonces(), onRemoved },
+      );
+      const connection = await connect();
+      await service.remove(connection.id, 'org-1');
+      await service.remove(connection.id, 'org-1');
+      expect(onRemoved).toHaveBeenCalledTimes(1);
+      expect(onRemoved).toHaveBeenCalledWith(expect.objectContaining({ id: connection.id }));
     });
 
     it('treats a connection of another organization as not found', async () => {

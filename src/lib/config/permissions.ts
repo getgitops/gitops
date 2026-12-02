@@ -178,6 +178,12 @@ const permissions = {
                   resource: 'vulnerabilities',
                   permissions: grantsFor('project:codereport', 'vulnerabilities'),
                 },
+                // repositories of the organization's Git connections assigned to the project
+                // (docs/adr/0007-repo-discovery.md)
+                repositories: {
+                  resource: 'repositories',
+                  permissions: grantsFor('project:codereport', 'repositories'),
+                },
               },
             },
             stateiac: {
