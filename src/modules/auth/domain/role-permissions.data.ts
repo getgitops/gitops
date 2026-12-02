@@ -22,6 +22,7 @@ export const ORGANIZATION_ADMIN_PERMISSIONS = [
   'organization:cves:feed:all',
   'organization:stateiac:backends:all',
   'organization:stateiac:stacks:all',
+  'organization:integrations:all',
 ];
 
 export const ORGANIZATION_DEVELOPER_PERMISSIONS = [
@@ -44,6 +45,7 @@ export const PROJECT_ADMIN_PERMISSIONS = [
   'project:codereport:reports:all',
   'project:codereport:dependencies:all',
   'project:codereport:vulnerabilities:all',
+  'project:codereport:repositories:all',
   'project:stateiac:stacks:all',
   'project:stateiac:states:all',
   'project:stateiac:history:all',
