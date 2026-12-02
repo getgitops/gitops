@@ -59,7 +59,7 @@ the `/gitops` Slack command also needs `SLACK_SIGNING_SECRET`, and Google Chat c
 `GOOGLE_CHAT_ENABLED=true` **and** the Google Chat app configured (`GOOGLE_CHAT_APP_CREDENTIALS` /
 `GOOGLE_CHAT_APP_PROJECT_NUMBER` and a restart). Google Chat is off by default and must be explicitly enabled.
 Local development through Cloudflare Quick Tunnels works without setup; to use other tunnel hosts (a named
-tunnel on your own domain), list them in `DEV_ALLOWED_HOSTS` (comma-separated). `GITOPS_ENVIRONMENT` 
+tunnel on your own domain), list them in `DEV_ALLOWED_HOSTS` (comma-separated). `GITOPS_ENVIRONMENT`
 (`local` | `development` | `production`) picks the favicon (`static/favicons/`), see `src/lib/server/app-environment.ts`.
 
 Email notification templates (`src/notifications/`) are read from disk at runtime; the Docker image copies them so emails can be sent from the container.
@@ -206,6 +206,15 @@ header, preventing bypasses when running behind a proxy that rewrites Host heade
 origin of the absolute links in emails (`absoluteUrl()`); only under `vite dev` do those links use
 the origin of the requests the dev server receives instead (`rememberDevOrigin()` in
 `hooks.server.ts`), so they work on port 5173 whatever `ORIGIN` says.
+
+Git providers (ADR 0007): `$modules/git-providers` currently holds the base of the GitHub App
+integration: `readGithubAppConfig()` (`GITHUB_APP_*`; a missing or invalid value disables it and logs
+the reason once, never the secrets), the neutral `GitProvider` interface (installation, repository
+listing, clone credentials scoped to one repository, `userCanAccessInstallation`) with
+`GitProviderError` short codes, `GithubProvider` (App JWT and installation tokens cached in memory,
+retries and rate-limit handling), `getGitProvider('github')` (null when not configured) and
+`FakeGitProvider` in `application/testing.ts` for tests. The App manifest and setup guide are in
+`docs/github-app/`.
 
 ## State IaC
 
@@ -366,8 +375,8 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   stack vertically): (1) **Integraciones** shows Slack (status: `available` with "Add to Slack"
   button if credentials set, `disabled` if only `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` or only
   `SLACK_SIGNING_SECRET`) and Google Chat (status: `available`/`installed` with `GOOGLE_CHAT_ENABLED=true` and the app configured, showing
-  config status and setup path at `/gitops-settings/google-chat` for GitOps admins; `disabled` otherwise, 
-  asking an admin to set it up). The modal also shows an install button for the `/gitops` Slack command 
+  config status and setup path at `/gitops-settings/google-chat` for GitOps admins; `disabled` otherwise,
+  asking an admin to set it up). The modal also shows an install button for the `/gitops` Slack command
   when `SLACK_SIGNING_SECRET` is set. (2) **Canales** (organization-only, `NotificationChannelEntity`),
   created in a separate modal, with options to test, rotate secret and delete; (3) **Email externo**
   (allowed domains and external recipient management). Forms post to `/org/<org>/settings/alerts/settings`
@@ -390,14 +399,14 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
 
   `type` is `webhook`, `slack` or `google-chat`; a type is available only once its transport is
   registered with `registerChatTransport()` (`#lib/server/infra/notifications/chat-notification.ts`)
-  in the composition root (`$modules/notifications/index.ts`); all three are registered, and tests use `FakeChatTransport`. 
+  in the composition root (`$modules/notifications/index.ts`); all three are registered, and tests use `FakeChatTransport`.
   `canCreateType` (service option) switches a built type off: Slack needs `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`
   (`slackConnectService.isConfigured()`), and Google Chat needs `GOOGLE_CHAT_ENABLED=true` **and** the
-  Google Chat app configured (`GOOGLE_CHAT_APP_*`, like its integration card, both required) (`isGoogleChatEnabled() && googleChatAppConfigured()`, read on every call, in `src/modules/notifications/infrastructure/config/google-chat.config.ts`; 
-  disabled by default and requires a restart to toggle). While a type is off, creating it is refused (`type_disabled`) and 
-  it shows disabled ("Desactivado") in the new channel type picker; its existing channels count as disconnected (`integration_disabled`: they 
-  deliver nothing, alerts can't add them, `channel_disconnected`, and alerts whose only destination they are show as paused) 
-  until the variables are back. Nothing is written when a type is switched off. `availableTypes()` lists types that can be 
+  Google Chat app configured (`GOOGLE_CHAT_APP_*`, like its integration card, both required) (`isGoogleChatEnabled() && googleChatAppConfigured()`, read on every call, in `src/modules/notifications/infrastructure/config/google-chat.config.ts`;
+  disabled by default and requires a restart to toggle). While a type is off, creating it is refused (`type_disabled`) and
+  it shows disabled ("Desactivado") in the new channel type picker; its existing channels count as disconnected (`integration_disabled`: they
+  deliver nothing, alerts can't add them, `channel_disconnected`, and alerts whose only destination they are show as paused)
+  until the variables are back. Nothing is written when a type is switched off. `availableTypes()` lists types that can be
   created (transport registered and type enabled, organization-only), while `registeredTypes()` lists types with a transport.
   Providers with incoming webhooks on a fixed host (Slack, Google Chat) only write a formatter:
   `createFixedHostChatTransport({ rule, format })` (`chat-webhook.transport.ts`) does the URL rule, guarded fetch
@@ -545,7 +554,7 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   HTML subset) and the `text` fallback swaps `<`/`>` for look-alikes so data can't mention
   (`<users/all>`) or link. Messages of an alert share a thread (`threadKey=gitops-alert-<id>`,
   `REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD`).
-  
+
   Google Chat is off by default: a GitOps admin enables it with `GOOGLE_CHAT_ENABLED=true` **and** the Google
   Chat app (both required, environment variables, restart required). Then each organization
   can create Google Chat channels from their alert settings, with the app (`/gitops channel`, space picker) or an
@@ -553,6 +562,7 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   When disabled, existing channels are disconnected and alerts that only post to them are paused; they come back on
   when both are enabled again. The admin page `/gitops-settings/google-chat` (links from IntegrationsSection card when
   Google Chat is registered but not enabled, for `cluster-admin` only) shows the status and setup instructions.
+
 - Google Chat app (`googleChatAppService` in `$modules/notifications`): **required** for Google Chat, needs
   `GOOGLE_CHAT_ENABLED=true` plus `GOOGLE_CHAT_APP_CREDENTIALS` (service account JSON key: path, JSON or
   base64) and `GOOGLE_CHAT_APP_PROJECT_NUMBER` (`readGoogleChatAppConfig()`; only one set or an

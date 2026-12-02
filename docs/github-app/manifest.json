@@ -1,0 +1,19 @@
+{
+  "name": "GitOps",
+  "url": "https://getgitops.com",
+  "hook_attributes": {
+    "url": "https://cloud.getgitops.com/api/integrations/github/webhook",
+    "active": true
+  },
+  "redirect_url": "https://cloud.getgitops.com/integrations/github/setup",
+  "callback_urls": ["https://cloud.getgitops.com/integrations/github/setup"],
+  "setup_url": "https://cloud.getgitops.com/integrations/github/setup",
+  "setup_on_update": true,
+  "request_oauth_on_install": true,
+  "public": true,
+  "default_permissions": {
+    "contents": "read",
+    "metadata": "read"
+  },
+  "default_events": ["push", "repository"]
+}
