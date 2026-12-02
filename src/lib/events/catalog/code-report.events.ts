@@ -24,6 +24,7 @@ const READ_REPORTS = 'project:codereport:reports:read';
 
 const COMPLETED = 'code_report.analysis.completed';
 const FAILED = 'code_report.analysis.failed';
+const QUEUED = 'code_report.analysis.queued';
 const POLICY_VIOLATED = 'code_report.policy.violated';
 const SERVICE_CREATED = 'code_report.service.created';
 const SERVICE_DELETED = 'code_report.service.deleted';
@@ -45,6 +46,18 @@ function toolField(type: typeof COMPLETED | typeof FAILED | typeof POLICY_VIOLAT
     type: 'enum',
     options: enumOptions('tool', CODE_REPORT_TOOLS),
     operators: ['eq', 'neq', 'in'],
+  } as const;
+}
+
+export const CODE_REPORT_TRIGGERS = ['manual', 'push', 'initial_sync', 'ci'] as const;
+
+function triggerField(type: typeof COMPLETED | typeof FAILED | typeof QUEUED) {
+  return {
+    key: 'trigger',
+    label: fieldLabel(type, 'trigger'),
+    type: 'enum',
+    options: enumOptions('analysisTrigger', CODE_REPORT_TRIGGERS),
+    operators: OPERATORS.enum,
   } as const;
 }
 
@@ -71,6 +84,7 @@ function countField<K extends `summary.${'critical' | 'high' | 'medium' | 'low' 
 export const codeReportEvents: EventDefinitions<
   | typeof COMPLETED
   | typeof FAILED
+  | typeof QUEUED
   | typeof POLICY_VIOLATED
   | typeof SERVICE_CREATED
   | typeof SERVICE_DELETED
@@ -79,6 +93,7 @@ export const codeReportEvents: EventDefinitions<
     mailTemplate: 'alert-code-report-analysis',
     samplePayload: {
       analysisId: 'sample-analysis',
+      trigger: 'push',
       gitInfo: { repositoryUrl: null, branch: 'main', commit: '0123456789abcdef', version: null },
       summary: { critical: 1, high: 2, medium: 3, low: 4, unknown: 0, total: 10, secrets: 0 },
       policies: {
@@ -104,6 +119,7 @@ export const codeReportEvents: EventDefinitions<
     fields: [
       serviceField(COMPLETED),
       toolField(COMPLETED),
+      triggerField(COMPLETED),
       branchField(COMPLETED),
       countField('summary.critical'),
       countField('summary.high'),
@@ -135,7 +151,31 @@ export const codeReportEvents: EventDefinitions<
     scope: 'project',
     readPermission: READ_REPORTS,
     alertable: true,
-    fields: [serviceField(FAILED), toolField(FAILED), branchField(FAILED)],
+    fields: [serviceField(FAILED), toolField(FAILED), triggerField(FAILED), branchField(FAILED)],
+  },
+  [QUEUED]: {
+    link: (context) => projectPath(context, '/code-report/history'),
+    ...eventText(QUEUED),
+    module: 'code_report',
+    scope: 'project',
+    readPermission: READ_REPORTS,
+    alertable: false,
+    fields: [
+      {
+        key: 'serviceId',
+        label: fieldLabel(QUEUED, 'serviceId'),
+        type: 'reference',
+        reference: 'code_report_service',
+        operators: OPERATORS.reference,
+      },
+      triggerField(QUEUED),
+      {
+        key: 'gitInfo.branch',
+        label: fieldLabel(QUEUED, 'gitInfo.branch'),
+        type: 'string',
+        operators: OPERATORS.string,
+      },
+    ],
   },
   [POLICY_VIOLATED]: {
     link: (context) => projectPath(context, `/code-report/history/${context.payload.analysisId}`),

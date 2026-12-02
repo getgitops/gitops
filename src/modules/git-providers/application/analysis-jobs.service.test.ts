@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RecordingEventBus } from '#lib/server/events/testing';
 import { InMemoryAnalysisQueue } from '../infrastructure/queue/in-memory-analysis-queue';
 import { InMemoryGitRepositoryRepository } from '../infrastructure/repositories/in-memory.repositories';
 import { AnalysisJobService, type AnalysisRequest } from './analysis-jobs.service';
@@ -86,6 +87,7 @@ let clock = 0;
 
 function fixture(options: { enabled?: boolean; maxPending?: number } = {}) {
   const records = new FakeRecords();
+  const events = new RecordingEventBus();
   const repositories = new InMemoryGitRepositoryRepository();
   repositories.rows.push({
     id: 'repo-1',
@@ -101,8 +103,9 @@ function fixture(options: { enabled?: boolean; maxPending?: number } = {}) {
     records,
     repositories,
     () => options.enabled ?? true,
+    events,
   );
-  return { records, queue, service };
+  return { records, queue, service, events };
 }
 
 beforeEach(() => {
@@ -116,6 +119,49 @@ describe('AnalysisJobService', () => {
     expect(fx.records.rows.size).toBe(0);
     expect((await fx.queue.stats()).pending).toBe(0);
     expect(await fx.service.claim('w', 60)).toBeNull();
+  });
+
+  it('publishes analysis.queued once per job, after its rows are written', async () => {
+    const fx = fixture();
+    const result = await fx.service.enqueue(request({ trigger: 'manual' }));
+
+    expect(fx.events.types()).toEqual(['code_report.analysis.queued']);
+    const [event] = fx.events.ofType('code_report.analysis.queued');
+    expect(event.scope).toEqual({ organizationId: 'org-1', projectId: 'project-1' });
+    expect(event.payload).toEqual({
+      jobId: result.queued ? result.jobId : '',
+      serviceId: 'svc-1',
+      repositoryId: 'repo-1',
+      tools: ['trivy', 'gitleaks'],
+      analysisIds: [...fx.records.rows.keys()],
+      trigger: 'manual',
+      gitInfo: {
+        repositoryUrl: 'https://github.test/acme/api',
+        branch: 'main',
+        commit: 'a'.repeat(40),
+        version: null,
+      },
+      coalesced: false,
+    });
+  });
+
+  it('marks a coalesced job in analysis.queued', async () => {
+    const fx = fixture();
+    await fx.service.enqueue(request());
+    await fx.service.enqueue(request({ sha: 'b'.repeat(40) }));
+
+    expect(fx.events.ofType('code_report.analysis.queued').map((e) => e.payload.coalesced)).toEqual(
+      [false, true],
+    );
+  });
+
+  it('publishes nothing when nothing was queued', async () => {
+    const disabled = fixture({ enabled: false });
+    await disabled.service.enqueue(request());
+    const noTools = fixture();
+    await noTools.service.enqueue(request({ tools: [] }));
+    expect(disabled.events.events).toEqual([]);
+    expect(noTools.events.events).toEqual([]);
   });
 
   it('creates one queued analysis per tool, in a single write', async () => {

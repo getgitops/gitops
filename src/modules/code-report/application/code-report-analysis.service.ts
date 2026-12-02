@@ -13,6 +13,7 @@ import { TOOL_POLICY_TYPES, DEFAULT_POLICY_TYPES } from '../domain/tool-policy-t
 import { createLogger } from '#lib/server/logger';
 import {
   eventGitInfo,
+  eventTrigger,
   resolveProjectScope,
   type CodeReportEventPublisher,
   type ProjectScopeLookup,
@@ -103,15 +104,15 @@ export class CodeReportAnalysisService {
     gitInfo?: CodeReportGitInfo;
     trigger?: string;
   }) {
-      // const serviceId = input.serviceId?.trim();
-      // if (!serviceId) {
-      //   throw new Error('Service is required');
-      // }
+    // const serviceId = input.serviceId?.trim();
+    // if (!serviceId) {
+    //   throw new Error('Service is required');
+    // }
 
-      // const service = await this.serviceLookup.findById(serviceId);
-      // if (!service) {
-      //   throw new Error('Service not found');
-      // }
+    // const service = await this.serviceLookup.findById(serviceId);
+    // if (!service) {
+    //   throw new Error('Service not found');
+    // }
 
     const tool = input.tool?.trim();
     if (!tool) {
@@ -169,7 +170,7 @@ export class CodeReportAnalysisService {
     });
 
     await this.publishCompleted(
-      { id, serviceId: analysis.serviceId, tool: analysis.tool },
+      { id, serviceId: analysis.serviceId, tool: analysis.tool, trigger: analysis.trigger },
       input.result,
       gitInfo,
       securityPolicies,
@@ -180,7 +181,7 @@ export class CodeReportAnalysisService {
 
   // events never break the write that already succeeded: failures are only logged
   private async publishCompleted(
-    analysis: { id: string; serviceId: string; tool: string },
+    analysis: { id: string; serviceId: string; tool: string; trigger?: string | null },
     result: unknown,
     gitInfo: CodeReportGitInfo | undefined,
     report: PolicyComplianceReport | null,
@@ -196,6 +197,7 @@ export class CodeReportAnalysisService {
           analysisId: analysis.id,
           serviceId: analysis.serviceId,
           tool: analysis.tool,
+          trigger: eventTrigger(analysis.trigger),
           gitInfo: eventGitInfo(gitInfo),
           summary: {
             ...counts.vulnerabilities,
@@ -234,7 +236,7 @@ export class CodeReportAnalysisService {
   }
 
   private async publishFailed(
-    analysis: { id: string; serviceId: string; tool: string },
+    analysis: { id: string; serviceId: string; tool: string; trigger?: string | null },
     gitInfo: CodeReportGitInfo | null | undefined,
     error: string,
   ) {
@@ -247,13 +249,17 @@ export class CodeReportAnalysisService {
           analysisId: analysis.id,
           serviceId: analysis.serviceId,
           tool: analysis.tool,
+          trigger: eventTrigger(analysis.trigger),
           gitInfo: eventGitInfo(gitInfo),
           error,
         },
         { scope },
       );
     } catch (publishError) {
-      log.error({ err: publishError, analysisId: analysis.id }, 'failed to publish analysis events');
+      log.error(
+        { err: publishError, analysisId: analysis.id },
+        'failed to publish analysis events',
+      );
     }
   }
 
@@ -274,7 +280,8 @@ export class CodeReportAnalysisService {
       const metadata = root.Metadata;
       if (metadata && typeof metadata === 'object') {
         const row = metadata as Record<string, unknown>;
-        resolved.repositoryUrl = resolved.repositoryUrl ?? (row.RepoURL ? String(row.RepoURL) : null);
+        resolved.repositoryUrl =
+          resolved.repositoryUrl ?? (row.RepoURL ? String(row.RepoURL) : null);
         resolved.commit = resolved.commit ?? (row.Commit ? String(row.Commit) : null);
         resolved.commitMessage =
           resolved.commitMessage ?? (row.CommitMsg ? String(row.CommitMsg) : null);
@@ -282,11 +289,15 @@ export class CodeReportAnalysisService {
         resolved.committer = resolved.committer ?? (row.Committer ? String(row.Committer) : null);
       }
       resolved.scannedAt = resolved.scannedAt ?? (root.CreatedAt ? String(root.CreatedAt) : null);
-      resolved.artifactName = resolved.artifactName ?? (root.ArtifactName ? String(root.ArtifactName) : null);
-      resolved.artifactType = resolved.artifactType ?? (root.ArtifactType ? String(root.ArtifactType) : null);
+      resolved.artifactName =
+        resolved.artifactName ?? (root.ArtifactName ? String(root.ArtifactName) : null);
+      resolved.artifactType =
+        resolved.artifactType ?? (root.ArtifactType ? String(root.ArtifactType) : null);
     }
 
-    return Object.values(resolved).some((value) => value !== undefined && value !== null && value !== '')
+    return Object.values(resolved).some(
+      (value) => value !== undefined && value !== null && value !== '',
+    )
       ? resolved
       : undefined;
   }
@@ -379,7 +390,13 @@ export class CodeReportAnalysisService {
 
   /** Creates the `queued` rows of a job, in one GitDB commit. */
   async createQueued(
-    items: { id: string; serviceId: string; tool: string; gitInfo: CodeReportGitInfo; trigger: string }[],
+    items: {
+      id: string;
+      serviceId: string;
+      tool: string;
+      gitInfo: CodeReportGitInfo;
+      trigger: string;
+    }[],
   ) {
     await this.repository.createMany(items.map((item) => ({ ...item, status: 'queued' as const })));
   }

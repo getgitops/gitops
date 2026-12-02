@@ -27,10 +27,14 @@ export type CodeReportEventGitInfo = {
 
 export type CodeReportPolicyStatus = 'no_policies' | 'not_applicable' | 'compliant' | 'violated';
 
+/** What started an analysis: the queue's triggers, or `ci` for the CLI / Action reports. */
+export type CodeReportAnalysisTrigger = 'manual' | 'push' | 'initial_sync' | 'ci';
+
 export type CodeReportAnalysisCompletedPayload = {
   analysisId: string;
   serviceId: string;
   tool: string;
+  trigger: CodeReportAnalysisTrigger;
   gitInfo: CodeReportEventGitInfo;
   /** Counts computed server-side from the stored result. */
   summary: CodeReportVulnerabilityCounts;
@@ -46,8 +50,22 @@ export type CodeReportAnalysisFailedPayload = {
   analysisId: string;
   serviceId: string;
   tool: string;
+  trigger: CodeReportAnalysisTrigger;
   gitInfo: CodeReportEventGitInfo;
   error: string;
+};
+
+/** A job entered the analysis queue: one event per job, with the ids of its per-tool analyses. */
+export type CodeReportAnalysisQueuedPayload = {
+  jobId: string;
+  serviceId: string;
+  repositoryId: string;
+  tools: string[];
+  analysisIds: string[];
+  trigger: Exclude<CodeReportAnalysisTrigger, 'ci'>;
+  gitInfo: CodeReportEventGitInfo;
+  /** The job replaced a pending one of the same service and branch instead of adding a new one. */
+  coalesced: boolean;
 };
 
 export type CodeReportPolicyViolatedPayload = {
@@ -276,7 +294,63 @@ export type CveFeedAffectsProjectPayload = CveFeedAdvisoryPayload & {
   serviceIds: string[];
 };
 
+/**
+ * Git providers (docs/adr/0007-repo-discovery.md). Payloads carry ids, names and short error
+ * codes only: never installation tokens, OAuth codes or URLs with credentials.
+ */
+export type GitProviderId = 'github';
+
+export type GitProviderConnectionPayload = {
+  connectionId: string;
+  name: string;
+  provider: GitProviderId;
+  accountLogin: string;
+};
+
+export type GitProviderConnectionCreatedPayload = GitProviderConnectionPayload & {
+  /** The installation was already known (removed or suspended) and is active again. */
+  reactivated: boolean;
+};
+
+export type GitProviderConnectionRemovedPayload = GitProviderConnectionPayload & {
+  /** `user`: removed from GitOps; `provider`: the installation was uninstalled on the provider. */
+  reason: 'user' | 'provider';
+};
+
+export type GitProviderConnectionSyncFailedPayload = GitProviderConnectionPayload & {
+  /** Short code (`connection_suspended`, `not_configured`, `provider_error`, ...), never a message. */
+  error: string;
+};
+
+export type GitProviderRepositoryPayload = {
+  repositoryId: string;
+  connectionId: string;
+  provider: GitProviderId;
+  fullName: string;
+  name: string;
+  /** The project the repository is (or was) assigned to; also the scope of the event. */
+  projectId: string | null;
+  serviceId: string | null;
+};
+
+export type GitProviderRepositoryUnassignedPayload = GitProviderRepositoryPayload & {
+  serviceDeleted: boolean;
+};
+
+export type GitProviderRepositoryDisconnectedPayload = GitProviderRepositoryPayload & {
+  /** `connection_removed`: its connection went away; `unavailable`: the provider no longer lists it. */
+  reason: 'connection_removed' | 'unavailable' | 'deleted' | 'transferred';
+};
+
 export interface DomainEventMap {
+  'git_provider.connection.created': GitProviderConnectionCreatedPayload;
+  'git_provider.connection.removed': GitProviderConnectionRemovedPayload;
+  'git_provider.connection.suspended': GitProviderConnectionPayload;
+  'git_provider.connection.sync_failed': GitProviderConnectionSyncFailedPayload;
+  'git_provider.repository.assigned': GitProviderRepositoryPayload;
+  'git_provider.repository.unassigned': GitProviderRepositoryUnassignedPayload;
+  'git_provider.repository.disconnected': GitProviderRepositoryDisconnectedPayload;
+  'code_report.analysis.queued': CodeReportAnalysisQueuedPayload;
   'code_report.analysis.completed': CodeReportAnalysisCompletedPayload;
   'code_report.analysis.failed': CodeReportAnalysisFailedPayload;
   'code_report.policy.violated': CodeReportPolicyViolatedPayload;

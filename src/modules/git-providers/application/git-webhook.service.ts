@@ -1,4 +1,5 @@
 import { createLogger } from '#lib/server/logger';
+import { publishAfterWrite } from '#lib/server/events';
 import type { GitConnectionDomain } from '../domain/git-connection.domain';
 import type {
   GitProviderEvent,
@@ -9,6 +10,7 @@ import type {
 } from '../domain/git-events';
 import type { GitProviderId } from '../domain/git-provider';
 import type { GitConnectionRepositoryPort } from '../infrastructure/repositories/git-connection.repository';
+import { connectionPayload, type GitProviderEventPublisher } from './provider-events';
 
 const log = createLogger('git-webhook');
 
@@ -32,6 +34,7 @@ export class GitWebhookService {
   constructor(
     private readonly connections: GitConnectionRepositoryPort,
     private readonly handlers: GitEventHandlers,
+    private readonly events?: GitProviderEventPublisher,
   ) {}
 
   async handle(provider: GitProviderId, event: GitProviderEvent): Promise<void> {
@@ -81,10 +84,25 @@ export class GitWebhookService {
         if (connection.status === 'removed') return;
         await this.connections.update(connection.id, { status: 'removed' });
         await this.handlers.connectionRemoved?.(connection);
+        await publishAfterWrite(
+          this.events,
+          log,
+          'git_provider.connection.removed',
+          { ...connectionPayload(connection), reason: 'provider' },
+          { organizationId: connection.organizationId },
+        );
         return;
       case 'suspended':
         if (connection.status === 'removed') return;
+        if (connection.status === 'suspended') return;
         await this.connections.update(connection.id, { status: 'suspended' });
+        await publishAfterWrite(
+          this.events,
+          log,
+          'git_provider.connection.suspended',
+          connectionPayload(connection),
+          { organizationId: connection.organizationId },
+        );
         return;
       case 'unsuspended':
         if (connection.status === 'removed') return;

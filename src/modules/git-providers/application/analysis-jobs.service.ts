@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createLogger } from '#lib/server/logger';
+import { publishAfterWrite } from '#lib/server/events';
 import type {
   AnalysisJob,
   AnalysisQueue,
@@ -12,6 +13,7 @@ import type {
 import type { GitProviderId } from '../domain/git-provider';
 import type { GitRepositoryRepositoryPort } from '../infrastructure/repositories/git-repository.repository';
 import type { AnalysisRecordsGateway } from './ports';
+import type { GitProviderEventPublisher } from './provider-events';
 
 const log = createLogger('analysis-jobs');
 
@@ -51,6 +53,8 @@ export class AnalysisJobService {
     private readonly records: AnalysisRecordsGateway,
     private readonly repositories: Pick<GitRepositoryRepositoryPort, 'findById'>,
     private readonly enabled: () => boolean,
+    /** `code_report.analysis.queued`, once per job after its rows are written */
+    private readonly events?: GitProviderEventPublisher,
   ) {}
 
   isEnabled(): boolean {
@@ -140,6 +144,27 @@ export class AnalysisJobService {
         log.info(
           { ...context, jobId: job.id, coalesced: result.outcome === 'coalesced' },
           '[analysis-jobs] job queued',
+        );
+        await publishAfterWrite(
+          this.events,
+          log,
+          'code_report.analysis.queued',
+          {
+            jobId: job.id,
+            serviceId: job.serviceId,
+            repositoryId: job.repositoryId,
+            tools: job.tools,
+            analysisIds: Object.values(job.analysisIds),
+            trigger: job.trigger,
+            gitInfo: {
+              repositoryUrl: gitInfo.repositoryUrl ?? null,
+              branch: gitInfo.branch,
+              commit: gitInfo.commit,
+              version: null,
+            },
+            coalesced: result.outcome === 'coalesced',
+          },
+          { organizationId: job.organizationId, projectId: job.projectId },
         );
         return { queued: true, jobId: job.id, coalesced: result.outcome === 'coalesced' };
       } catch (error) {

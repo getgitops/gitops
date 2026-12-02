@@ -5,7 +5,7 @@ type Locals = RequestEvent['locals'];
 import { apiKeysService, cancanService, roleService, userAccessService } from '#modules/auth';
 import { codeReportService } from '#modules/code-report';
 import { projectService } from '#modules/projects';
-import { listAlertableEvents } from '#lib/events/catalog';
+import { EVENT_CATALOG } from '#lib/events/catalog';
 import type { EventType } from '#lib/events/domain-events';
 import { organizationService } from '#modules/organization';
 import { eventLog } from '#lib/server/events';
@@ -44,7 +44,10 @@ export async function load({ parent, locals, url }) {
   const module = parseModuleFilter(url.searchParams.get('module'));
   const status = parseStatusFilter(url.searchParams.get('status'));
   const types = module
-    ? (listAlertableEvents({ module }).map((definition) => definition.type) as EventType[])
+    ? // the log keeps every catalog event, alertable or not (e.g. `analysis.queued`)
+      (Object.values(EVENT_CATALOG)
+        .filter((definition) => definition.module === module)
+        .map((definition) => definition.type) as EventType[])
     : undefined;
 
   const isVisible = visibilityFor(locals, organization.id);

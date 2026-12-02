@@ -125,6 +125,7 @@ describe('CodeReportAnalysisService events', () => {
       serviceId: SERVICE.id,
       tool: 'trivy',
       gitInfo: { branch: 'main', commit: 'abc123', commitMessage: 'fix', author: 'ana' },
+      trigger: 'manual',
     });
 
     await service.completeAnalysis(id, { result: trivyResult });
@@ -136,6 +137,7 @@ describe('CodeReportAnalysisService events', () => {
       analysisId: id,
       serviceId: SERVICE.id,
       tool: 'trivy',
+      trigger: 'manual',
       gitInfo: { repositoryUrl: null, branch: 'main', commit: 'abc123', version: null },
       summary: { critical: 1, high: 1, medium: 0, low: 1, unknown: 0, total: 3, secrets: 1 },
       policies: {
@@ -208,6 +210,7 @@ describe('CodeReportAnalysisService events', () => {
       analysisId: id,
       serviceId: SERVICE.id,
       tool: 'gitleaks',
+      trigger: 'ci',
       gitInfo: { repositoryUrl: null, branch: 'feature/x', commit: null, version: null },
       error: 'scanner crashed',
     });
@@ -319,7 +322,10 @@ describe('CodeReportAnalysisService queue analyses', () => {
     await service.markInProgress(['a1', 'a2']);
     expect(repository.rows.get('a2')?.status).toBe('in_progress');
     await service.markQueued(['a1'], { gitInfo: { branch: 'main', commit: 'def' } });
-    expect(repository.rows.get('a1')).toMatchObject({ status: 'queued', gitInfo: { commit: 'def' } });
+    expect(repository.rows.get('a1')).toMatchObject({
+      status: 'queued',
+      gitInfo: { commit: 'def' },
+    });
   });
 
   it('failMany fails only open rows, keeps the code and publishes analysis.failed', async () => {
@@ -329,6 +335,7 @@ describe('CodeReportAnalysisService queue analyses', () => {
     expect(repository.rows.get('a1')).toMatchObject({ status: 'failed', error: 'clone_failed' });
     expect(repository.rows.get('a2')?.status).toBe('completed');
     expect(events.types()).toEqual(['code_report.analysis.failed']);
+    expect(events.ofType('code_report.analysis.failed')[0].payload.trigger).toBe('push');
   });
 
   it('marks queue analyses left open by a restart as interrupted, but never CLI ones', async () => {

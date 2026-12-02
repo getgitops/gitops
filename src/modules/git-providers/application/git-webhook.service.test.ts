@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RecordingEventBus } from '#lib/server/events/testing';
 import type { GitConnectionRow } from '../domain/git-connection.domain';
 import type { GitProviderEvent, PushEvent } from '../domain/git-events';
 import { InMemoryGitConnectionRepository } from '../infrastructure/repositories/in-memory.repositories';
@@ -42,8 +43,9 @@ function createFixture(status: GitConnectionRow['status'] = 'active') {
     push: vi.fn(),
     connectionRemoved: vi.fn(),
   };
-  const service = new GitWebhookService(repository, handlers);
-  return { repository, handlers, service, current: () => repository.rows[0] };
+  const events = new RecordingEventBus();
+  const service = new GitWebhookService(repository, handlers, events);
+  return { repository, handlers, events, service, current: () => repository.rows[0] };
 }
 
 describe('GitWebhookService', () => {
@@ -122,6 +124,44 @@ describe('GitWebhookService', () => {
       action: 'permissions_accepted',
     });
     expect(fixture.current().lastError).toBeNull();
+  });
+
+  it('publishes connection.suspended once and connection.removed (provider) after the writes', async () => {
+    const event = (action: 'suspended' | 'unsuspended' | 'deleted') =>
+      ({ type: 'installation', installationExternalId: '1001', action }) as const;
+
+    await fixture.service.handle('github', event('suspended'));
+    await fixture.service.handle('github', event('suspended'));
+    expect(fixture.events.types()).toEqual(['git_provider.connection.suspended']);
+    const [suspended] = fixture.events.ofType('git_provider.connection.suspended');
+    expect(suspended.scope).toEqual({ organizationId: 'org-1' });
+    expect(suspended.payload).toEqual({
+      connectionId: 'conn-1',
+      name: 'acme',
+      provider: 'github',
+      accountLogin: 'acme',
+    });
+
+    await fixture.service.handle('github', event('deleted'));
+    await fixture.service.handle('github', event('deleted'));
+    expect(fixture.events.ofType('git_provider.connection.removed').map((e) => e.payload)).toEqual([
+      expect.objectContaining({ connectionId: 'conn-1', reason: 'provider' }),
+    ]);
+    expect(fixture.current().status).toBe('removed');
+  });
+
+  it('publishes nothing for unsuspend or events of unknown installations', async () => {
+    await fixture.service.handle('github', {
+      type: 'installation',
+      installationExternalId: '1001',
+      action: 'unsuspended',
+    });
+    await fixture.service.handle('github', {
+      type: 'installation',
+      installationExternalId: '9999',
+      action: 'deleted',
+    });
+    expect(fixture.events.events).toEqual([]);
   });
 
   it('does not create connections on installation created', async () => {

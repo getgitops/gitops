@@ -826,7 +826,8 @@
         "monitoring": "Monitoring",
         "notifications": "Notifications",
         "state_iac": "State IaC",
-        "cve_feed": "CVE feed"
+        "cve_feed": "CVE feed",
+        "git_providers": "Git"
       }
     },
     "current": "Current",
@@ -1657,7 +1658,8 @@
               "total": "Total vulnerabilities"
             },
             "hasVulnerabilities": "Has vulnerabilities",
-            "policiesViolated": "Violates security policies"
+            "policiesViolated": "Violates security policies",
+            "trigger": "Trigger"
           }
         },
         "failed": {
@@ -1666,6 +1668,18 @@
           "fields": {
             "serviceId": "Service",
             "tool": "Tool",
+            "gitInfo": {
+              "branch": "Branch"
+            },
+            "trigger": "Trigger"
+          }
+        },
+        "queued": {
+          "label": "Analysis queued",
+          "description": "An analysis entered the repository analysis queue.",
+          "fields": {
+            "serviceId": "Service",
+            "trigger": "Trigger",
             "gitInfo": {
               "branch": "Branch"
             }
@@ -1837,6 +1851,25 @@
         "RubyGems": "RubyGems",
         "NuGet": "NuGet",
         "Packagist": "Packagist"
+      },
+      "analysisTrigger": {
+        "manual": "Manual",
+        "push": "Push",
+        "initial_sync": "Initial sync",
+        "ci": "CI/CD"
+      },
+      "gitProvider": {
+        "github": "GitHub"
+      },
+      "gitConnectionRemovedReason": {
+        "user": "Removed in GitOps",
+        "provider": "Uninstalled on the provider"
+      },
+      "gitRepositoryDisconnectedReason": {
+        "connection_removed": "Connection removed",
+        "unavailable": "No longer accessible",
+        "deleted": "Deleted on the provider",
+        "transferred": "Transferred"
       }
     },
     "vault": {
@@ -2161,6 +2194,75 @@
             "epssScore": "EPSS score",
             "kev": "Actively exploited (CISA KEV)",
             "ecosystem": "Ecosystem"
+          }
+        }
+      }
+    },
+    "git_provider": {
+      "connection": {
+        "created": {
+          "label": "Git connection created",
+          "description": "An organization connected (or reactivated) a Git provider installation.",
+          "fields": {
+            "name": "Connection",
+            "accountLogin": "Account",
+            "provider": "Provider"
+          }
+        },
+        "removed": {
+          "label": "Git connection removed",
+          "description": "A Git connection was removed, in GitOps or by uninstalling it on the provider.",
+          "fields": {
+            "name": "Connection",
+            "accountLogin": "Account",
+            "provider": "Provider",
+            "reason": "Reason"
+          }
+        },
+        "suspended": {
+          "label": "Git connection suspended",
+          "description": "The provider suspended the installation of a Git connection.",
+          "fields": {
+            "name": "Connection",
+            "accountLogin": "Account",
+            "provider": "Provider"
+          }
+        },
+        "sync_failed": {
+          "label": "Git sync failed",
+          "description": "The repositories of a Git connection could not be read.",
+          "fields": {
+            "name": "Connection",
+            "accountLogin": "Account",
+            "provider": "Provider",
+            "error": "Error"
+          }
+        }
+      },
+      "repository": {
+        "assigned": {
+          "label": "Repository assigned",
+          "description": "A repository was assigned to a project and its service was created or linked.",
+          "fields": {
+            "fullName": "Repository",
+            "provider": "Provider"
+          }
+        },
+        "unassigned": {
+          "label": "Repository unassigned",
+          "description": "A repository is no longer assigned to a project.",
+          "fields": {
+            "fullName": "Repository",
+            "provider": "Provider"
+          }
+        },
+        "disconnected": {
+          "label": "Repository disconnected",
+          "description": "An assigned repository is no longer accessible on the provider.",
+          "fields": {
+            "fullName": "Repository",
+            "provider": "Provider",
+            "reason": "Reason"
           }
         }
       }

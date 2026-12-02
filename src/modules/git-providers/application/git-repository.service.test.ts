@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RecordingEventBus } from '#lib/server/events/testing';
 import type { GitConnectionRow } from '../domain/git-connection.domain';
 import type { RepositoryChangedEvent } from '../domain/git-events';
-import { GitProviderError, type GitProvider, type ProviderRepository } from '../domain/git-provider';
+import {
+  GitProviderError,
+  type GitProvider,
+  type ProviderRepository,
+} from '../domain/git-provider';
 import { GitRepositoryError } from '../domain/git-repository.domain';
 import {
   InMemoryGitConnectionRepository,
@@ -60,6 +65,7 @@ function createFixture() {
     .addInstallation(labs, [remote('r9', 'lab')]);
   const liveServices = new Map<string, ServiceRef>();
   let ids = 0;
+  const events = new RecordingEventBus();
   const service = new GitRepositoryService(
     connections,
     repositories,
@@ -69,13 +75,17 @@ function createFixture() {
       find: async (id) =>
         id === 'project-1' ? { id, name: 'Shop', slug: 'shop', organizationId: 'org-1' } : null,
     },
-    { now: () => Date.parse('2026-03-01T10:00:00.000Z'), generateId: () => `repo-${++ids}` },
+    {
+      now: () => Date.parse('2026-03-01T10:00:00.000Z'),
+      generateId: () => `repo-${++ids}`,
+      events,
+    },
   );
   const byExternal = (externalId: string, connectionId = 'conn-1') =>
     repositories.rows.find(
       (row) => row.externalId === externalId && row.connectionId === connectionId,
     );
-  return { connections, repositories, provider, service, liveServices, byExternal };
+  return { connections, repositories, provider, service, liveServices, byExternal, events };
 }
 
 type Fixture = ReturnType<typeof createFixture>;
@@ -144,6 +154,37 @@ describe('GitRepositoryService.syncConnection', () => {
     });
   });
 
+  it('publishes repository.disconnected only for assigned repositories that disappear', async () => {
+    await fx.service.syncConnection('conn-1');
+    await fx.repositories.update(fx.byExternal('r2')!.id, {
+      status: 'assigned',
+      projectId: 'project-1',
+      serviceId: 'svc-1',
+    });
+    fx.provider.setRepositories('1001', []);
+
+    await fx.service.syncConnection('conn-1');
+
+    // r1 was `available`: nobody owns it, so no event; r2 belongs to a project
+    expect(fx.events.types()).toEqual(['git_provider.repository.disconnected']);
+    const [event] = fx.events.ofType('git_provider.repository.disconnected');
+    expect(event.scope).toEqual({ organizationId: 'org-1', projectId: 'project-1' });
+    expect(event.payload).toEqual({
+      repositoryId: fx.byExternal('r2')!.id,
+      connectionId: 'conn-1',
+      provider: 'github',
+      fullName: 'acme/web',
+      name: 'web',
+      projectId: 'project-1',
+      serviceId: 'svc-1',
+      reason: 'unavailable',
+    });
+
+    // a second sync finds them already disconnected: no repeats
+    await fx.service.syncConnection('conn-1');
+    expect(fx.events.events).toHaveLength(1);
+  });
+
   it('reappearing repositories are assigned again if their service exists, available if not', async () => {
     await fx.service.syncConnection('conn-1');
     await fx.repositories.update(fx.byExternal('r1')!.id, {
@@ -187,6 +228,39 @@ describe('GitRepositoryService.syncConnection', () => {
     await expect(fx.service.syncConnection('conn-1')).rejects.toBeInstanceOf(GitRepositoryError);
     expect(fx.connections.rows[0].lastError).toBe('connection_suspended');
     expect(fx.provider.calls).toEqual([]);
+  });
+
+  it('publishes connection.sync_failed with the short code, once per code', async () => {
+    fx.provider.failWith('rate_limited');
+    await expect(fx.service.syncConnection('conn-1')).rejects.toBeInstanceOf(GitProviderError);
+    await expect(fx.service.syncConnection('conn-1')).rejects.toBeInstanceOf(GitProviderError);
+
+    expect(fx.events.types()).toEqual(['git_provider.connection.sync_failed']);
+    const [event] = fx.events.ofType('git_provider.connection.sync_failed');
+    expect(event.scope).toEqual({ organizationId: 'org-1' });
+    expect(event.payload).toEqual({
+      connectionId: 'conn-1',
+      name: 'conn-1',
+      provider: 'github',
+      accountLogin: 'conn-1',
+      error: 'rate_limited',
+    });
+
+    // another code is news again; a success publishes nothing
+    fx.provider.failWith('installation_not_found');
+    await expect(fx.service.syncConnection('conn-1')).rejects.toBeInstanceOf(GitProviderError);
+    expect(fx.events.events).toHaveLength(2);
+    fx.provider.failWith(null);
+    await fx.service.syncConnection('conn-1');
+    expect(fx.events.events).toHaveLength(2);
+  });
+
+  it('publishes connection.sync_failed when the connection is suspended', async () => {
+    fx.connections.rows[0].status = 'suspended';
+    await expect(fx.service.syncConnection('conn-1')).rejects.toBeInstanceOf(GitRepositoryError);
+    expect(fx.events.ofType('git_provider.connection.sync_failed')[0].payload.error).toBe(
+      'connection_suspended',
+    );
   });
 
   it('stores the short code and rethrows when the provider fails', async () => {
@@ -299,8 +373,16 @@ describe('GitRepositoryService catalog', () => {
     await fx.service.serviceDeleted('svc-2');
     await fx.service.serviceDeleted('unknown');
 
-    expect(fx.byExternal('r1')).toMatchObject({ status: 'available', projectId: null, serviceId: null });
-    expect(fx.byExternal('r2')).toMatchObject({ status: 'disconnected', projectId: null, serviceId: null });
+    expect(fx.byExternal('r1')).toMatchObject({
+      status: 'available',
+      projectId: null,
+      serviceId: null,
+    });
+    expect(fx.byExternal('r2')).toMatchObject({
+      status: 'disconnected',
+      projectId: null,
+      serviceId: null,
+    });
   });
 
   it('projectDeleted releases every repository of the project only', async () => {
@@ -319,8 +401,30 @@ describe('GitRepositoryService catalog', () => {
 
     await fx.service.projectDeleted('project-1');
 
-    expect(fx.byExternal('r1')).toMatchObject({ status: 'available', projectId: null, serviceId: null });
+    expect(fx.byExternal('r1')).toMatchObject({
+      status: 'available',
+      projectId: null,
+      serviceId: null,
+    });
     expect(fx.byExternal('r2')).toMatchObject({ status: 'assigned', projectId: 'project-2' });
+  });
+
+  it('connectionRemoved publishes repository.disconnected for assigned repositories only', async () => {
+    const fx = createFixture();
+    await fx.service.syncConnection('conn-1');
+    await fx.repositories.update(fx.byExternal('r1')!.id, {
+      status: 'assigned',
+      projectId: 'project-1',
+      serviceId: 'svc-1',
+    });
+    fx.events.clear();
+
+    await fx.service.connectionRemoved({ id: 'conn-1' });
+    await fx.service.connectionRemoved({ id: 'conn-1' });
+
+    expect(fx.events.ofType('git_provider.repository.disconnected').map((e) => e.payload)).toEqual([
+      expect.objectContaining({ fullName: 'acme/api', reason: 'connection_removed' }),
+    ]);
   });
 
   it('connectionRemoved disconnects every repository of the connection only', async () => {
@@ -404,6 +508,33 @@ describe('GitRepositoryService webhook handlers', () => {
     await handlers.repositoryChanged(connection(), event('transferred', { externalId: 'r2' }));
     expect(fx.byExternal('r1')?.status).toBe('disconnected');
     expect(fx.byExternal('r2')?.status).toBe('disconnected');
+  });
+
+  it('deleted and transferred publish repository.disconnected for assigned repositories', async () => {
+    for (const externalId of ['r1', 'r2']) {
+      await fx.repositories.update(fx.byExternal(externalId)!.id, {
+        status: 'assigned',
+        projectId: 'project-1',
+        serviceId: `svc-${externalId}`,
+      });
+    }
+    await handlers.repositoryChanged(connection(), event('deleted'));
+    await handlers.repositoryChanged(connection(), event('transferred', { externalId: 'r2' }));
+    await handlers.repositoryChanged(connection(), event('deleted'));
+
+    expect(
+      fx.events
+        .ofType('git_provider.repository.disconnected')
+        .map((e) => [e.payload.fullName, e.payload.reason]),
+    ).toEqual([
+      ['acme/api', 'deleted'],
+      ['acme/web', 'transferred'],
+    ]);
+  });
+
+  it('archiving publishes nothing', async () => {
+    await handlers.repositoryChanged(connection(), event('archived'));
+    expect(fx.events.events).toEqual([]);
   });
 
   it('ignores repositories that are not in the catalog and does not rewrite unchanged rows', async () => {
