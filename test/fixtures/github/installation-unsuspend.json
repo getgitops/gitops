@@ -1,0 +1,9 @@
+{
+  "action": "unsuspend",
+  "installation": { "id": 1001, "account": { "login": "acme", "id": 501, "type": "Organization" }, "repository_selection": "selected", "app_id": 9001, "target_type": "Organization" },
+  "repositories": [
+    { "id": 2001, "node_id": "R_kgDOAAAH0Q", "name": "api", "full_name": "acme/api", "private": true }
+  ],
+  "requester": null,
+  "sender": { "login": "octo-user", "id": 777, "type": "User" }
+}

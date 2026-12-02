@@ -208,13 +208,29 @@ the origin of the requests the dev server receives instead (`rememberDevOrigin()
 `hooks.server.ts`), so they work on port 5173 whatever `ORIGIN` says.
 
 Git providers (ADR 0007): `$modules/git-providers` holds the GitHub App integration so far (no
-repository catalog, webhook or analysis yet): `readGithubAppConfig()` (`GITHUB_APP_*`; a missing or invalid value disables it and logs
+repository catalog or analysis yet): `readGithubAppConfig()` (`GITHUB_APP_*`; a missing or invalid value disables it and logs
 the reason once, never the secrets), the neutral `GitProvider` interface (installation, repository
 listing, clone credentials scoped to one repository, `userCanAccessInstallation`) with
 `GitProviderError` short codes, `GithubProvider` (App JWT and installation tokens cached in memory,
 retries and rate-limit handling), `getGitProvider('github')` (null when not configured) and
 `FakeGitProvider` in `application/testing.ts` for tests. The App manifest and setup guide are in
 `docs/github-app/`.
+
+Webhook (#154): `POST /api/integrations/github/webhook` is public in `hooks.server.ts` and exempt from
+the Origin check (`CSRF_EXEMPT_PATHS`); it is authenticated only by `X-Hub-Signature-256`
+(`verifyGithubSignature`: HMAC-SHA256 of the raw body with `GITHUB_APP_WEBHOOK_SECRET`, constant
+time, checked before parsing; 404 if the App is off, 413 over 25 MB, 401 on a bad signature).
+Deliveries are deduplicated by `X-GitHub-Delivery` in memory (`WebhookDeliveries`, 24 h, 10 000
+entries, on `globalThis`; a duplicate answers 200 `{ duplicate: true }`), `ping` answers 200 and
+real events answer 202 and are processed asynchronously (errors logged without payload).
+`parseGithubEvent` maps payloads to the neutral `GitProviderEvent` union (`domain/git-events.ts`;
+unused events and pushes to tags or deleted branches become null) and `GitWebhookService`
+(`gitWebhookService`) finds the connection by `(provider, installationExternalId)`: `installation`
+events update the status (`deleted` removed, `suspend`/`unsuspend`, `new_permissions_accepted`
+clears `lastError`); `installation_repositories`, `repository` and `push` go to the injected
+`GitEventHandlers`, skipped for removed connections. Those handlers (catalog sync #155, analysis
+queue #158) only log for now; `connectionRemoved` is the optional hook #155 will use. Fixtures in
+`test/fixtures/github/`.
 
 Connections (#153): `GitConnectionEntity` (GitDB `git_connections`) is one provider installation of
 an organization, any number per organization and provider; `(provider, externalId)` belongs to one

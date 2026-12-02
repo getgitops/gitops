@@ -1,0 +1,12 @@
+{
+  "action": "added",
+  "installation": { "id": 1001, "account": { "login": "acme", "id": 501, "type": "Organization" }, "repository_selection": "selected", "app_id": 9001, "target_type": "Organization" },
+  "repository_selection": "selected",
+  "repositories_added": [
+    { "id": 2002, "node_id": "R_kgDOAAAH0g", "name": "web", "full_name": "acme/web", "private": false },
+    { "id": 2003, "node_id": "R_kgDOAAAH0w", "name": "infra", "full_name": "acme/infra", "private": true }
+  ],
+  "repositories_removed": [],
+  "requester": null,
+  "sender": { "login": "octo-user", "id": 777, "type": "User" }
+}
