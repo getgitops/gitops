@@ -1,5 +1,6 @@
 import type { GitProviderId } from '../domain/git-provider';
 import { createLogger } from '#lib/server/logger';
+import { publishAfterWrite } from '#lib/server/events';
 import {
   GitRepositoryError,
   type GitRepositoryRow,
@@ -7,6 +8,7 @@ import {
 import type { GitConnectionRepositoryPort } from '../infrastructure/repositories/git-connection.repository';
 import type { GitRepositoryRepositoryPort } from '../infrastructure/repositories/git-repository.repository';
 import type { ProjectGateway, ProjectRef, ServiceGateway } from './ports';
+import { repositoryPayload, type GitProviderEventPublisher } from './provider-events';
 
 const log = createLogger('git-repositories');
 
@@ -50,6 +52,8 @@ export class RepositoryAssignmentService {
     private readonly onAssigned: (assignment: RepositoryAssignment) => void | Promise<void> = () => {},
     /** the organization's default tools, copied into each service created from a repository */
     private readonly defaultTools?: (organizationId: string) => Promise<string[]>,
+    /** `git_provider.repository.assigned` / `.unassigned`, published after the catalog row is written */
+    private readonly events?: GitProviderEventPublisher,
   ) {}
 
   /** `available`, non-archived repositories of the active connections of the project's organization. */
@@ -103,6 +107,13 @@ export class RepositoryAssignmentService {
         projectId: null,
         serviceId: null,
       });
+      await publishAfterWrite(
+        this.events,
+        log,
+        'git_provider.repository.unassigned',
+        { ...repositoryPayload(repository), serviceDeleted: input.deleteService },
+        { organizationId: repository.organizationId, projectId: input.projectId },
+      );
     });
   }
 
@@ -120,6 +131,17 @@ export class RepositoryAssignmentService {
           ? await this.link(project, repositoryId, input.serviceId)
           : await this.create(project, repositoryId);
         result.created.push({ repositoryId, ...done.service });
+        await publishAfterWrite(
+          this.events,
+          log,
+          'git_provider.repository.assigned',
+          repositoryPayload({
+            ...done.repository,
+            projectId: project.id,
+            serviceId: done.service.serviceId,
+          }),
+          { organizationId: done.repository.organizationId, projectId: project.id },
+        );
         await this.notify(done.repository, project, done.service.serviceId);
       } catch (error) {
         if (error instanceof GitRepositoryError) {

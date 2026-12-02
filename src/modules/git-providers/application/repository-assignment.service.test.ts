@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RecordingEventBus } from '#lib/server/events/testing';
 import type { GitConnectionRow } from '../domain/git-connection.domain';
 import type { GitRepositoryRow } from '../domain/git-repository.domain';
 import {
@@ -109,6 +110,7 @@ function createFixture() {
   const services = new FakeServices();
   services.rows.push({ id: 'svc-x', projectId: 'project-2', slug: 'taken', name: 'taken', source: null });
   const onAssigned = vi.fn();
+  const events = new RecordingEventBus();
   const service = new RepositoryAssignmentService(
     connections,
     repositories,
@@ -116,8 +118,9 @@ function createFixture() {
     { find: async (id) => projects[id] ?? null },
     onAssigned,
     async (organizationId) => (organizationId === 'org-1' ? ['trivy', 'gitleaks'] : ['trivy']),
+    events,
   );
-  return { repositories, services, service, onAssigned };
+  return { repositories, services, service, onAssigned, events };
 }
 
 describe('RepositoryAssignmentService', () => {
@@ -268,6 +271,76 @@ describe('RepositoryAssignmentService', () => {
         serviceId: 'svc-linked',
       }),
     ).rejects.toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('publishes repository.assigned per repository, scoped to the project, after the write', async () => {
+    const { created } = await fx.service.assignToProject({
+      projectId: 'project-1',
+      repositoryIds: ['a', 'b', 'e', 'f'],
+      actorUserId: 'u',
+    });
+
+    // `e` (other organization) and `f` (already taken) failed: no event for them
+    expect(fx.events.types()).toEqual([
+      'git_provider.repository.assigned',
+      'git_provider.repository.assigned',
+    ]);
+    const [first] = fx.events.ofType('git_provider.repository.assigned');
+    expect(first.scope).toEqual({ organizationId: 'org-1', projectId: 'project-1' });
+    expect(first.payload).toEqual({
+      repositoryId: 'a',
+      connectionId: 'conn-1',
+      provider: 'github',
+      fullName: 'acme/api',
+      name: 'api',
+      projectId: 'project-1',
+      serviceId: created[0].serviceId,
+    });
+    expect(row('a').status).toBe('assigned');
+  });
+
+  it('publishes repository.assigned when linking to an existing service', async () => {
+    fx.services.rows.push({ id: 'svc-linked', projectId: 'project-1', slug: 'l', name: 'l', source: null });
+    await fx.service.assignToProject({
+      projectId: 'project-1',
+      repositoryIds: ['a'],
+      actorUserId: 'u',
+      serviceId: 'svc-linked',
+    });
+    expect(fx.events.ofType('git_provider.repository.assigned')[0].payload.serviceId).toBe(
+      'svc-linked',
+    );
+  });
+
+  it('publishes nothing when the assignment fails', async () => {
+    await fx.service.assignToProject({ projectId: 'project-1', repositoryIds: ['f'], actorUserId: 'u' });
+    await expect(
+      fx.service.assignToProject({ projectId: 'nope', repositoryIds: ['a'], actorUserId: 'u' }),
+    ).rejects.toBeDefined();
+    expect(fx.events.events).toEqual([]);
+  });
+
+  it('publishes repository.unassigned with the project it belonged to', async () => {
+    await fx.service.assignToProject({ projectId: 'project-1', repositoryIds: ['a'], actorUserId: 'u' });
+    fx.events.clear();
+
+    await fx.service.unassign({ projectId: 'project-1', repositoryId: 'a', deleteService: true });
+
+    const [event] = fx.events.ofType('git_provider.repository.unassigned');
+    expect(event.scope).toEqual({ organizationId: 'org-1', projectId: 'project-1' });
+    expect(event.payload).toMatchObject({
+      repositoryId: 'a',
+      projectId: 'project-1',
+      fullName: 'acme/api',
+      serviceDeleted: true,
+    });
+  });
+
+  it('does not publish repository.unassigned when it is refused', async () => {
+    await expect(
+      fx.service.unassign({ projectId: 'project-1', repositoryId: 'f', deleteService: false }),
+    ).rejects.toBeDefined();
+    expect(fx.events.events).toEqual([]);
   });
 
   it('unassign keeps the service but drops its source', async () => {

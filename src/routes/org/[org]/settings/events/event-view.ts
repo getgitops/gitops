@@ -16,6 +16,7 @@ export const EVENT_MODULES: readonly EventModule[] = [
   'notifications',
   'state_iac',
   'cve_feed',
+  'git_providers',
 ];
 
 export type EventStatusFilter = 'all' | 'pending' | 'acked';

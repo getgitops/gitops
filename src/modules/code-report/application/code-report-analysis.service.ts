@@ -13,6 +13,7 @@ import { TOOL_POLICY_TYPES, DEFAULT_POLICY_TYPES } from '../domain/tool-policy-t
 import { createLogger } from '#lib/server/logger';
 import {
   eventGitInfo,
+  eventTrigger,
   resolveProjectScope,
   type CodeReportEventPublisher,
   type ProjectScopeLookup,
@@ -164,7 +165,7 @@ export class CodeReportAnalysisService {
     });
 
     await this.publishCompleted(
-      { id, serviceId: analysis.serviceId, tool: analysis.tool },
+      { id, serviceId: analysis.serviceId, tool: analysis.tool, trigger: analysis.trigger },
       input.result,
       gitInfo,
       securityPolicies,
@@ -175,7 +176,7 @@ export class CodeReportAnalysisService {
 
   // events never break the write that already succeeded: failures are only logged
   private async publishCompleted(
-    analysis: { id: string; serviceId: string; tool: string },
+    analysis: { id: string; serviceId: string; tool: string; trigger?: string | null },
     result: unknown,
     gitInfo: CodeReportGitInfo | undefined,
     report: PolicyComplianceReport | null,
@@ -191,6 +192,7 @@ export class CodeReportAnalysisService {
           analysisId: analysis.id,
           serviceId: analysis.serviceId,
           tool: analysis.tool,
+          trigger: eventTrigger(analysis.trigger),
           gitInfo: eventGitInfo(gitInfo),
           summary: {
             ...counts.vulnerabilities,
@@ -229,7 +231,7 @@ export class CodeReportAnalysisService {
   }
 
   private async publishFailed(
-    analysis: { id: string; serviceId: string; tool: string },
+    analysis: { id: string; serviceId: string; tool: string; trigger?: string | null },
     gitInfo: CodeReportGitInfo | null | undefined,
     error: string,
   ) {
@@ -242,6 +244,7 @@ export class CodeReportAnalysisService {
           analysisId: analysis.id,
           serviceId: analysis.serviceId,
           tool: analysis.tool,
+          trigger: eventTrigger(analysis.trigger),
           gitInfo: eventGitInfo(gitInfo),
           error,
         },

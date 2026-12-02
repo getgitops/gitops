@@ -183,6 +183,7 @@ export const gitRepositoryService = new GitRepositoryService(
   gateway,
   serviceGateway,
   projectGateway,
+  { events: eventBus },
 );
 
 const analysisRecords: AnalysisRecordsGateway = {
@@ -203,6 +204,7 @@ export const analysisJobService = new AnalysisJobService(
   analysisRecords,
   gitRepositoryRepository,
   () => analysisWorkersConfig.enabled,
+  eventBus,
 );
 queueSlot.onReaped = (outcomes) => analysisJobService.handleReaped(outcomes);
 queueSlot.sweep = () => analysisJobService.reapExpired();
@@ -225,11 +227,13 @@ export const repositoryAssignmentService = new RepositoryAssignmentService(
   projectGateway,
   onRepositoryAssigned,
   async (organizationId) => (await analysisSettingsService.getOrganizationDefaults(organizationId)).tools,
+  eventBus,
 );
 
 export const gitConnectionService = new GitConnectionService(connectionRepository, gateway, {
   secret: () => passwordService.ensureEncryptionKey(),
   onRemoved: (connection) => gitRepositoryService.connectionRemoved(connection),
+  events: eventBus,
 });
 
 export const onPushAccepted = pushAcceptedHandler(analysisJobService);
@@ -249,6 +253,7 @@ export const gitWebhookService = new GitWebhookService(
       await pushAnalysisService.handle(connection, event);
     },
   }),
+  eventBus,
 );
 
 /** "Analyze now" of the service detail: default branch, one request per service and minute. */

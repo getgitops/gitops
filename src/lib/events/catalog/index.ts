@@ -8,6 +8,7 @@ import { monitoringEvents } from './monitoring.events';
 import { notificationEvents } from './notifications.events';
 import { stateIacEvents } from './state-iac.events';
 import { cveFeedEvents } from './cve-feed.events';
+import { gitProvidersEvents } from './git-providers.events';
 import type {
   EventCatalog,
   EventDefinition,
@@ -27,6 +28,11 @@ export { MONITORING_CAUSES } from './monitoring.events';
 export { CHANNEL_TYPE_OPTIONS } from './notifications.events';
 export { STATE_IAC_BACKEND_CHANGED_FIELDS, STATE_IAC_PROVIDERS } from './state-iac.events';
 export { CVE_FEED_SEVERITIES } from './cve-feed.events';
+export {
+  GIT_CONNECTION_REMOVED_REASONS,
+  GIT_PROVIDERS,
+  GIT_REPOSITORY_DISCONNECTED_REASONS,
+} from './git-providers.events';
 export {
   PROJECT_SCOPE_FIELD,
   isScopeField,
@@ -62,6 +68,7 @@ export const EVENT_CATALOG: EventCatalog = defineEventCatalog({
   ...notificationEvents,
   ...stateIacEvents,
   ...cveFeedEvents,
+  ...gitProvidersEvents,
 });
 
 export function isEventType(value: string): value is EventType {
