@@ -39,6 +39,25 @@ export class CodeReportAnalysisRepository extends Repository {
     );
   }
 
+  /** The newest analyses of a service without their results (grouped into runs by the caller). */
+  findRunRows(serviceId: string, limit: number) {
+    return this.db.projectRows(CodeReportAnalysisEntity, (rows) =>
+      rows
+        .filter((row) => row.serviceId === serviceId)
+        .sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))
+        .slice(0, limit)
+        .map((row) => ({
+          id: String(row.id),
+          tool: String(row.tool),
+          status: String(row.status),
+          error: (row.error as string | null | undefined) ?? null,
+          trigger: (row.trigger as string | null | undefined) ?? null,
+          gitInfo: (row.gitInfo as { branch?: string | null; commit?: string | null } | null) ?? null,
+          createdAt: String(row.createdAt),
+        })),
+    );
+  }
+
   async findByServiceId(serviceId: string): Promise<CodeReportAnalysisDomain[]> {
     const result = await this.db
       .select()

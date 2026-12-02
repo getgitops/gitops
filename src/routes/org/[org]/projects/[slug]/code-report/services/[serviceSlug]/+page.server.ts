@@ -4,6 +4,7 @@ import { projectService } from '#modules/projects';
 import { cancanService } from '#modules/auth';
 import {
   ANALYSIS_TOOLS,
+  gitConnectionService,
   analysisSettingsService,
   analysisWorkersEnabled,
   gitRepositoryService,
@@ -12,11 +13,16 @@ import {
 } from '#modules/git-providers';
 import { analysisFieldErrors, readBranchPatterns } from '#lib/server/analysis-settings';
 import { canManageProjectRepositories, repositoryErrorCode } from '#lib/server/git-connections';
+import {
+  DEFAULT_RUNS_LIMIT,
+  MAX_RUNS_LIMIT,
+  groupAnalysisRuns,
+} from '#lib/code-report/analysis-runs';
 import { loadServiceMonitors } from '#lib/server/monitoring/service-monitors';
 
 const CODE_REPORT_TOOLS = ['trivy', 'syft', 'sbom', 'gitleaks'];
 
-export async function load({ parent, params, locals }) {
+export async function load({ parent, params, locals, url }) {
   const startedAt = performance.now();
   const { project } = await parent();
 
@@ -62,12 +68,19 @@ export async function load({ parent, params, locals }) {
     throw err;
   }
   const analysesStartedAt = performance.now();
+  const requested = Number.parseInt(url.searchParams.get('runs') ?? '', 10);
+  const runsLimit = Number.isFinite(requested)
+    ? Math.min(Math.max(requested, DEFAULT_RUNS_LIMIT), MAX_RUNS_LIMIT)
+    : DEFAULT_RUNS_LIMIT;
   try {
-    const [overview, riskWeights, monitoring] = await Promise.all([
+    const [overview, riskWeights, monitoring, runRows] = await Promise.all([
       codeReportAnalysisService.getServiceOverview(service.id),
       codeReportService.getRiskWeightsByProjectId(project.id),
       loadServiceMonitors(locals, project, service.id),
+      codeReportAnalysisService.listRunRows(service.id, (runsLimit + 1) * 6),
     ]);
+    const allRuns = groupAnalysisRuns(runRows, runsLimit + 1);
+    const runs = allRuns.slice(0, runsLimit);
     const { latestAnalysis, latestByTool, analysisHistory } = overview;
     for (const tool of [...(service.tools ?? []), ...CODE_REPORT_TOOLS]) {
       if (!Object.hasOwn(latestByTool, tool)) latestByTool[tool] = null;
@@ -92,6 +105,13 @@ export async function load({ parent, params, locals }) {
           canManageProjectRepositories(locals, project, 'delete'),
         ])
       : [false, false];
+
+    const connection =
+      repository && canReadRepository && project.organization?.id
+        ? (await gitConnectionService.listByOrganization(project.organization.id)).find(
+            (candidate) => candidate.id === repository.connectionId,
+          )
+        : undefined;
 
     // analysis on push only applies to services connected to a repository
     const organizationId = project.organization?.id;
@@ -127,8 +147,15 @@ export async function load({ parent, params, locals }) {
               fullName: repository.fullName,
               htmlUrl: repository.htmlUrl,
               disconnected: repository.status === 'disconnected',
+              provider: repository.provider,
+              connectionName: connection?.name ?? null,
+              defaultBranch: repository.defaultBranch,
+              lastTrigger: runs[0]?.trigger ?? null,
             }
           : null,
+      runs,
+      runsLimit,
+      hasMoreRuns: allRuns.length > runsLimit && runsLimit < MAX_RUNS_LIMIT,
       canRemoveRepository: Boolean(repository && canReadRepository && canRemoveRepository),
       service,
       latestAnalysis,

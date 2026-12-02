@@ -1251,6 +1251,16 @@
         "forbidden": "You are not allowed to do this.",
         "no_selection": "Select at least one repository.",
         "actionFailed": "The action could not be completed."
+      },
+      "disconnectedHelp": "The repository is no longer reachable through the connection (it was uninstalled or deleted). The service keeps its analyses.",
+      "lastTrigger": "Last analysis",
+      "summary": {
+        "created": "Services created: {count}.",
+        "queued": "Initial analyses queued: {count}.",
+        "notQueued": "Services without an initial analysis: {count}. Automatic analysis is off or the queue is full; you can start it with \"Analyze now\".",
+        "failed": "Repositories that could not be added: {count}",
+        "addMore": "Add more",
+        "close": "Close"
       }
     },
     "analysis": {
@@ -1274,6 +1284,60 @@
       "analyzeFailed": "The analysis could not be started.",
       "workersDisabled": "Automatic analysis disabled",
       "workersDisabledHelp": "The GitOps administrator turned analysis workers off (ANALYSIS_WORKERS_ENABLED). Pushes and manual analyses are not queued."
+    },
+    "runs": {
+      "title": "Analysis history",
+      "description": "Each row is one run: the tools that were launched together for the same commit.",
+      "empty": "This service has no analyses yet.",
+      "status": "Status",
+      "branch": "Branch",
+      "commit": "Commit",
+      "trigger": "Trigger",
+      "date": "Date",
+      "partial": "Some tools did finish",
+      "more": "Show more",
+      "statuses": {
+        "queued": "Queued",
+        "in_progress": "Running",
+        "completed": "Completed",
+        "failed": "Failed"
+      },
+      "triggers": {
+        "push": "Push",
+        "manual": "Manual",
+        "initial_sync": "Initial",
+        "ci": "CI",
+        "unknown": "Other"
+      },
+      "errors": {
+        "interrupted": "GitOps restarted while analyzing. Run it again.",
+        "repo_too_large": "The repository is too large to analyze.",
+        "lease_expired": "The worker stopped responding and the analysis was cancelled.",
+        "ref_not_found": "The branch or commit was not found in the repository.",
+        "job_timeout": "The analysis took too long and was cancelled.",
+        "no_result": "The analysis finished without returning results.",
+        "dropped": "Dropped because the queue was full.",
+        "superseded": "Replaced by a more recent analysis.",
+        "repository_unavailable": "GitOps can no longer access the repository.",
+        "worker_shutdown": "The worker shut down while analyzing.",
+        "clone_failed": "The repository could not be cloned.",
+        "checkout_failed": "The commit could not be checked out.",
+        "tool_failed": "An analysis tool failed.",
+        "validation_failed": "The analysis result is not valid.",
+        "provider_error": "The Git provider returned an error.",
+        "provider_refused": "The Git provider refused access.",
+        "provider_unavailable": "The Git provider is unavailable.",
+        "rate_limited": "The Git provider rate-limited the requests.",
+        "network_error": "Network error while talking to the Git provider.",
+        "unknown": "The analysis failed."
+      }
+    },
+    "onboarding": {
+      "githubHelp": "Connect your GitHub account and pick the repositories: GitOps creates one service for each and queues its first analysis.",
+      "connectGithub": "Connect GitHub",
+      "addRepositories": "Add repositories",
+      "alternative": "Prefer not to give access to the repository?",
+      "useCli": "Use the CLI / GitHub Action"
     }
   },
   "orgSettings": {

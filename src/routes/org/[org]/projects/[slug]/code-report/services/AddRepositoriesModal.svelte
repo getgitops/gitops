@@ -1,7 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import type { SubmitFunction } from '$app/forms';
-  import { GitBranch, Lock, Search } from '@lucide/svelte';
+  import { CircleAlert, CircleCheck, GitBranch, Lock, Search } from '@lucide/svelte';
   import { Modal, toast } from '#lib/components/ui';
   import { _ } from '#lib/i18n';
   import type { AvailableRepository } from './types';
@@ -22,6 +22,18 @@
   let selected = $state<string[]>([]);
   let submitting = $state(false);
 
+  type Summary = {
+    created: { slug: string; slugAdjusted: boolean; analysisQueued: boolean }[];
+    failed: { repositoryId: string; name: string; code: string }[];
+    workersEnabled: boolean;
+  };
+  /** what the last submit did; shown instead of the list until the user closes or adds more */
+  let summary = $state<Summary | null>(null);
+  const queuedCount = $derived(summary?.created.filter((entry) => entry.analysisQueued).length ?? 0);
+  const adjustedSlugs = $derived(
+    summary?.created.filter((entry) => entry.slugAdjusted).map((entry) => entry.slug) ?? [],
+  );
+
   // every row stays in the form (hidden when filtered out), so a selection survives the filters
   const matches = (repository: AvailableRepository) =>
     (!connectionId || repository.connectionId === connectionId) &&
@@ -33,6 +45,7 @@
       search = '';
       connectionId = '';
       selected = [];
+      summary = null;
     }
   });
 
@@ -48,35 +61,20 @@
     return async ({ result, update }) => {
       submitting = false;
       if (result.type === 'success' && result.data?.repositoriesAssigned) {
-        const { created, failed } = result.data.repositoriesAssigned as {
-          created: { slug: string; slugAdjusted: boolean }[];
+        const assigned = result.data.repositoriesAssigned as {
+          created: Summary['created'];
           failed: { repositoryId: string; code: string }[];
         };
-        if (created.length > 0) {
-          const adjusted = created.filter((entry) => entry.slugAdjusted).map((entry) => entry.slug);
-          toast.success(
-            $_('codeReport.repositories.created', { values: { count: created.length } }),
-            adjusted.length > 0
-              ? $_('codeReport.repositories.slugsAdjusted', { values: { list: adjusted.join(', ') } })
-              : undefined,
-          );
-        }
-        if (failed.length > 0) {
-          toast.error(
-            $_('codeReport.repositories.failed', {
-              values: {
-                count: failed.length,
-                list: failed
-                  .map(
-                    (entry) =>
-                      `${names.get(entry.repositoryId) ?? entry.repositoryId} (${errorText(entry.code)})`,
-                  )
-                  .join(', '),
-              },
-            }),
-          );
-        }
-        if (failed.length === 0) open = false;
+        summary = {
+          created: assigned.created,
+          failed: assigned.failed.map((entry) => ({
+            ...entry,
+            name: names.get(entry.repositoryId) ?? entry.repositoryId,
+          })),
+          workersEnabled: result.data.workersEnabled !== false,
+        };
+        selected = [];
+        // the list reloads without what was just added
         await update({ reset: false });
       } else if (result.type === 'failure') {
         toast.error(errorText(result.data?.repositoriesError));
@@ -94,7 +92,61 @@
   description={$_('codeReport.repositories.description')}
   dismissible={!submitting}
 >
-  {#if connections.length === 0}
+  {#if summary}
+    <div class="space-y-3 py-2" role="status" aria-live="polite" data-testid="repositories-summary">
+      {#if summary.created.length > 0}
+        <div class="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3">
+          <CircleCheck class="mt-0.5 h-4 w-4 shrink-0 text-ok" />
+          <div class="min-w-0 text-sm">
+            <p class="font-medium text-fg" data-testid="summary-created">
+              {$_('codeReport.repositories.summary.created', {
+                values: { count: summary.created.length },
+              })}
+            </p>
+            {#if adjustedSlugs.length > 0}
+              <p class="mt-1 text-xs text-fg-muted" data-testid="summary-adjusted">
+                {$_('codeReport.repositories.slugsAdjusted', {
+                  values: { list: adjustedSlugs.join(', ') },
+                })}
+              </p>
+            {/if}
+          </div>
+        </div>
+        <div class="rounded-xl border border-white/10 bg-white/[0.02] p-3 text-sm" data-testid="summary-analyses">
+          {#if !summary.workersEnabled}
+            <p class="font-medium text-fg">{$_('codeReport.analysis.workersDisabled')}</p>
+            <p class="mt-1 text-xs text-fg-muted">{$_('codeReport.analysis.workersDisabledHelp')}</p>
+          {:else}
+            <p class="font-medium text-fg">
+              {$_('codeReport.repositories.summary.queued', { values: { count: queuedCount } })}
+            </p>
+            {#if queuedCount < summary.created.length}
+              <p class="mt-1 text-xs text-fg-muted">
+                {$_('codeReport.repositories.summary.notQueued', {
+                  values: { count: summary.created.length - queuedCount },
+                })}
+              </p>
+            {/if}
+          {/if}
+        </div>
+      {/if}
+      {#if summary.failed.length > 0}
+        <div class="flex items-start gap-3 rounded-xl border border-red-500/25 bg-red-500/10 p-3">
+          <CircleAlert class="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
+          <div class="min-w-0 text-sm" data-testid="summary-failed">
+            <p class="font-medium text-red-200">
+              {$_('codeReport.repositories.summary.failed', { values: { count: summary.failed.length } })}
+            </p>
+            <ul class="mt-1 space-y-0.5 text-xs text-red-200/80">
+              {#each summary.failed as entry (entry.repositoryId)}
+                <li><span class="font-mono">{entry.name}</span>: {errorText(entry.code)}</li>
+              {/each}
+            </ul>
+          </div>
+        </div>
+      {/if}
+    </div>
+  {:else if connections.length === 0}
     <div class="px-2 py-8 text-center" data-testid="repositories-no-connections">
       <GitBranch class="mx-auto h-8 w-8 text-fg-subtle" />
       <p class="mt-3 text-sm font-medium text-fg">{$_('codeReport.repositories.noConnections')}</p>
@@ -193,23 +245,34 @@
   {/if}
 
   {#snippet footer()}
-    {#if connections.length > 0 && repositories.length > 0}
-      <span class="mr-auto text-sm text-fg-muted tabular-nums" aria-live="polite">
-        {$_('codeReport.repositories.selected', { values: { count: selected.length } })}
-      </span>
-    {/if}
-    <button type="button" class="k-btn k-btn-secondary" onclick={() => (open = false)}
-      >{$_('codeReport.services.cancel')}</button
-    >
-    {#if connections.length > 0 && repositories.length > 0}
-      <button
-        type="submit"
-        form="form-add-repositories"
-        class="k-btn k-btn-primary"
-        disabled={submitting || selected.length === 0}
+    {#if summary}
+      {#if repositories.length > 0}
+        <button type="button" class="k-btn k-btn-secondary" onclick={() => (summary = null)}
+          >{$_('codeReport.repositories.summary.addMore')}</button
+        >
+      {/if}
+      <button type="button" class="k-btn k-btn-primary" onclick={() => (open = false)}
+        >{$_('codeReport.repositories.summary.close')}</button
       >
-        {submitting ? $_('codeReport.repositories.creating') : $_('codeReport.repositories.create')}
-      </button>
+    {:else}
+      {#if connections.length > 0 && repositories.length > 0}
+        <span class="mr-auto text-sm text-fg-muted tabular-nums" aria-live="polite">
+          {$_('codeReport.repositories.selected', { values: { count: selected.length } })}
+        </span>
+      {/if}
+      <button type="button" class="k-btn k-btn-secondary" onclick={() => (open = false)}
+        >{$_('codeReport.services.cancel')}</button
+      >
+      {#if connections.length > 0 && repositories.length > 0}
+        <button
+          type="submit"
+          form="form-add-repositories"
+          class="k-btn k-btn-primary"
+          disabled={submitting || selected.length === 0}
+        >
+          {submitting ? $_('codeReport.repositories.creating') : $_('codeReport.repositories.create')}
+        </button>
+      {/if}
     {/if}
   {/snippet}
 </Modal>

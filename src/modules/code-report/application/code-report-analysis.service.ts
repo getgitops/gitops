@@ -52,6 +52,11 @@ export class CodeReportAnalysisService {
     return analyses.map((analysis) => analysis.toJson());
   }
 
+  /** Newest analyses of a service, light (no results), for the job history. */
+  listRunRows(serviceId: string, limit: number) {
+    return this.repository.findRunRows(serviceId, limit);
+  }
+
   getServiceOverview(serviceId: string) {
     return this.repository.findServiceOverview(serviceId);
   }

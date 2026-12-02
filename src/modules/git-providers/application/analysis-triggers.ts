@@ -34,18 +34,19 @@ export function repositoryAssignedHandler(
   services: Pick<ServiceGateway, 'find'>,
   settings: Pick<AnalysisSettingsService, 'effectiveForService'>,
 ) {
-  return async (assignment: RepositoryAssignment): Promise<void> => {
+  /** `true` when the first analysis was queued. */
+  return async (assignment: RepositoryAssignment): Promise<boolean> => {
     const service = await services.find(assignment.serviceId);
-    if (!service) return;
+    if (!service) return false;
     const effective = await settings.effectiveForService(assignment.organizationId, {
       tools: service.tools ?? [],
       analysisSettings: service.analysisSettings ?? null,
     });
     if (!effective.autoAnalyze) {
       log.debug({ ...assignment }, '[git-providers] automatic analysis off, no initial analysis');
-      return;
+      return false;
     }
-    await jobs.enqueue({
+    const outcome = await jobs.enqueue({
       organizationId: assignment.organizationId,
       projectId: assignment.projectId,
       serviceId: assignment.serviceId,
@@ -57,5 +58,6 @@ export function repositoryAssignedHandler(
       tools: effective.tools,
       trigger: 'initial_sync',
     });
+    return outcome.queued;
   };
 }

@@ -184,6 +184,16 @@ describe('RepositoryAssignmentService', () => {
     });
   });
 
+  it('reports per repository whether its initial analysis was queued', async () => {
+    fx.onAssigned.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const result = await fx.service.assignToProject({
+      projectId: 'project-1',
+      repositoryIds: ['a', 'b'],
+      actorUserId: 'user-1',
+    });
+    expect(result.created.map((c) => c.analysisQueued)).toEqual([true, false]);
+  });
+
   it('fails per repository and keeps going', async () => {
     const result = await fx.service.assignToProject({
       projectId: 'project-1',
@@ -230,7 +240,7 @@ describe('RepositoryAssignmentService', () => {
       serviceId: 'svc-own',
     });
     expect(result.created).toEqual([
-      { repositoryId: 'a', serviceId: 'svc-own', slug: 'legacy', slugAdjusted: false },
+      { repositoryId: 'a', serviceId: 'svc-own', slug: 'legacy', slugAdjusted: false, analysisQueued: false },
     ]);
     expect(fx.services.rows.find((s) => s.id === 'svc-own')?.source).toMatchObject({ repositoryId: 'a' });
     expect(row('a')).toMatchObject({ status: 'assigned', serviceId: 'svc-own' });
