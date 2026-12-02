@@ -104,7 +104,8 @@ export const actions = {
       const code = connectionErrorCode(cause);
       throw redirect(303, `${url.pathname}?error=${encodeURIComponent(code)}`);
     }
-    throw redirect(303, installUrl);
+    // La URL se construye en el servidor a partir de GITHUB_WEB_URL: no viene del usuario.
+    throw redirect(303, installUrl, { external: true });
   },
 
   async rename({ request, locals, params }) {
