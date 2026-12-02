@@ -15,6 +15,7 @@ export const E2E_PORT = 5390;
 export const E2E_BASE_URL = `http://localhost:${E2E_PORT}`;
 export const E2E_ENCRYPTION_KEY = 'e2e-test-encryption-key-do-not-use-in-prod';
 export const E2E_MONITORING_WORKER_TOKEN = 'e2e-monitoring-worker-token';
+export const E2E_ANALYSIS_WORKER_TOKEN = 'e2e-analysis-worker-token';
 /** Local S3-compatible endpoint serving the State IaC fixtures (`fixtures/fake-s3.ts`). */
 export const E2E_S3_PORT = 5391;
 export const E2E_S3_ENDPOINT = `http://127.0.0.1:${E2E_S3_PORT}`;
@@ -79,6 +80,7 @@ function buildEnv(): Record<string, string | undefined> {
     // target the monitoring spec starts, and the internal worker API is enabled
     MONITORING_GITDB_REPOSITORY_URL: '',
     MONITORING_WORKER_TOKEN: E2E_MONITORING_WORKER_TOKEN,
+    ANALYSIS_WORKER_TOKEN: E2E_ANALYSIS_WORKER_TOKEN,
     MONITORING_INTERNAL_HOSTS: '',
     MONITORING_EMBEDDED_WORKER: 'true',
     MONITORING_ALLOW_PRIVATE_TARGETS: 'true',

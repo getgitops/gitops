@@ -76,6 +76,10 @@ export interface AnalysisRecordsGateway {
   /** Rows that are still open become `failed` with this short code. */
   failMany(ids: string[], error: string): Promise<void>;
   deleteMany(ids: string[]): Promise<void>;
+  /** Stores the result of one tool of a job (same path as the CLI's `completed`). */
+  saveResult(analysisId: string, input: { result: unknown; commit?: string }): Promise<void>;
+  /** The real commit resolved by the worker, on every analysis of the job. */
+  setCommit(ids: string[], commit: string): Promise<void>;
   /** Startup: open rows of the queue's triggers become `failed` / `interrupted`. */
   failInterrupted(): Promise<number>;
 }

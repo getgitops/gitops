@@ -23,6 +23,11 @@ import {
   resolveAppEnvironment,
 } from '#lib/server/app-environment';
 import { runWithActor } from '#lib/server/request-context';
+import {
+  isInternalAnalysisRequest,
+  readAnalysisWorkerToken,
+  verifyAnalysisWorker,
+} from '#lib/server/analysis-workers/auth';
 import { csrfForbiddenResponse, isCsrfForbidden } from '#lib/server/csrf';
 import { GITHUB_SETUP_PATH, OAUTH_AUTHORIZE_PATH, returnToCookie } from '#lib/server/return-to';
 import { isOAuthPublicPath } from '#lib/server/oauth/http';
@@ -184,6 +189,20 @@ const authGuard: Handle = async ({ event, resolve }) => {
 
   // internal worker API: its own shared secret (MONITORING_WORKER_TOKEN), never an API key or a
   // session, and never an actor (its writes are system writes)
+  // analysis workers (ADR 0007): their own shared secret too; GitDB writes and events carry the
+  // actor `worker:<id>`
+  if (isInternalAnalysisRequest(pathname)) {
+    const verified = verifyAnalysisWorker(event.request, readAnalysisWorkerToken());
+    if ('response' in verified) return verified.response;
+    return runWithActor(
+      {
+        name: `worker:${verified.workerId}`,
+        email: `worker+${verified.workerId.replace(/[^a-zA-Z0-9._-]/g, '_')}@gitops.local`,
+      },
+      () => resolve(event),
+    );
+  }
+
   if (isInternalMonitoringRequest(pathname)) {
     const denied = verifyWorkerRequest(event.request, getMonitoringConfig());
     if (denied) return denied;

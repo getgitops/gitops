@@ -400,6 +400,15 @@ export class CodeReportAnalysisService {
     }
   }
 
+  /** Sets `gitInfo.commit` on the open analyses among `ids` (the worker resolved HEAD). */
+  async setCommit(ids: string[], commit: string) {
+    const open = await this.repository.findUnfinished(ids);
+    for (const analysis of open) {
+      if (analysis.gitInfo?.commit === commit) continue;
+      await this.repository.update(analysis.id, { gitInfo: { ...(analysis.gitInfo ?? {}), commit } });
+    }
+  }
+
   async deleteMany(ids: string[]) {
     await this.repository.deleteMany(ids);
   }

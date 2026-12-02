@@ -159,6 +159,11 @@ export class AnalysisJobService {
     });
   }
 
+  /** The running job when `workerId` holds its lease. */
+  owned(jobId: string, workerId: string) {
+    return this.queue.getOwned(jobId, workerId);
+  }
+
   heartbeat(jobId: string, workerId: string) {
     return this.queue.heartbeat(jobId, workerId);
   }

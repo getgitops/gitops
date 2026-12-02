@@ -43,6 +43,8 @@ function isFormContentType(header: string | null): boolean {
 /** Same rule as SvelteKit's `is_csrf_forbidden` (no trusted origins), plus the exempt paths. */
 export function isCsrfForbidden(request: Request, url: URL): boolean {
   if (CSRF_EXEMPT_PATHS.has(url.pathname)) return false;
+  // internal worker API: bearer token, no cookies (bodiless POSTs such as heartbeat have no content type)
+  if (url.pathname.startsWith('/api/internal/analysis-jobs/')) return false;
   const contentType = request.headers.get('content-type');
   return (
     (!contentType || isFormContentType(contentType)) &&

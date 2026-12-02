@@ -11,6 +11,7 @@ import { AnalysisSettingsService } from './application/analysis-settings.service
 import { PushAnalysisService } from './application/push-analysis.service';
 import { pushAcceptedHandler, repositoryAssignedHandler } from './application/analysis-triggers';
 import { AnalysisJobService } from './application/analysis-jobs.service';
+import { AnalysisWorkerService } from './application/analysis-worker.service';
 import { ManualAnalysisService } from './application/manual-analysis.service';
 import type {
   AnalysisRecordsGateway,
@@ -51,6 +52,12 @@ export {
   type AnalysisRequest,
   type EnqueueOutcome,
 } from './application/analysis-jobs.service';
+export {
+  AnalysisWorkerService,
+  sanitizeError,
+  type WorkerClaim,
+  type WorkerFailure,
+} from './application/analysis-worker.service';
 export {
   ManualAnalysisService,
   MANUAL_ANALYSIS_INTERVAL_MS,
@@ -190,6 +197,13 @@ const analysisRecords: AnalysisRecordsGateway = {
   markQueued: (ids, changes) => codeReportAnalysisService.markQueued(ids, changes),
   markInProgress: (ids) => codeReportAnalysisService.markInProgress(ids),
   failMany: (ids, error) => codeReportAnalysisService.failMany(ids, error),
+  saveResult: async (analysisId, input) => {
+    await codeReportAnalysisService.saveJobResult(analysisId, {
+      result: input.result,
+      gitInfo: input.commit ? { commit: input.commit } : undefined,
+    });
+  },
+  setCommit: (ids, commit) => codeReportAnalysisService.setCommit(ids, commit),
   deleteMany: (ids) => codeReportAnalysisService.deleteMany(ids),
   failInterrupted: () => codeReportAnalysisService.failInterruptedJobAnalyses(QUEUE_TRIGGERS),
 };
@@ -225,6 +239,19 @@ export const repositoryAssignmentService = new RepositoryAssignmentService(
   projectGateway,
   onRepositoryAssigned,
   async (organizationId) => (await analysisSettingsService.getOrganizationDefaults(organizationId)).tools,
+);
+
+/** What `/api/internal/analysis-jobs/**` runs on (ADR 0007, docs/analysis-workers.md). */
+export const analysisWorkerService = new AnalysisWorkerService(
+  analysisJobService,
+  analysisRecords,
+  gitRepositoryRepository,
+  connectionRepository,
+  getGitProvider,
+  (provider) => {
+    const config = provider === 'github' ? readGithubAppConfig() : null;
+    return config?.enabled ? config.webUrl : 'https://github.com';
+  },
 );
 
 export const gitConnectionService = new GitConnectionService(connectionRepository, gateway, {

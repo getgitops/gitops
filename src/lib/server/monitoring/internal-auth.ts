@@ -38,11 +38,14 @@ export function verifyWorkerRequest(
     if (!config.internalHosts.includes(host)) return json(404, 'Not found');
   }
 
+  if (!hasBearerToken(request, config.workerToken)) return json(401, 'Invalid worker token');
+  return null;
+}
+
+/** Whether `Authorization: Bearer <token>` carries exactly `expected`, compared in constant time. */
+export function hasBearerToken(request: Request, expected: string): boolean {
   const header = request.headers.get('authorization') ?? '';
   const match = /^Bearer\s+(.+)$/i.exec(header);
   const token = match?.[1]?.trim() ?? '';
-  if (!token || !timingSafeEqual(digest(token), digest(config.workerToken))) {
-    return json(401, 'Invalid worker token');
-  }
-  return null;
+  return Boolean(token) && timingSafeEqual(digest(token), digest(expected));
 }
