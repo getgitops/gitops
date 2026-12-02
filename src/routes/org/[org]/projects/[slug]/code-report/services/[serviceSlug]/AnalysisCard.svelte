@@ -3,7 +3,7 @@
   import { enhance } from '$app/forms';
   import type { SubmitFunction } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
-  import { LoaderCircle, Save } from '@lucide/svelte';
+  import { LoaderCircle, Play, Save } from '@lucide/svelte';
   import BranchPatternsField from '#lib/components/integrations/BranchPatternsField.svelte';
   import { Field, Switch, toast } from '#lib/components/ui';
   import { _ } from '#lib/i18n';
@@ -20,6 +20,7 @@
       override: { autoAnalyze: boolean; branches: string[] | null } | null;
       tools: string[];
       defaultBranch: string | null;
+      workersEnabled: boolean;
     };
     canUpdate: boolean;
     organizationHref: string;
@@ -40,6 +41,30 @@
 
   // what the next push will use, as the form stands now
   const effectiveBranches = $derived(custom ? customBranches : analysis.organizationBranches);
+
+  let analyzing = $state(false);
+  const analyzeErrors: Record<string, string> = {
+    forbidden: 'integrations.errors.forbidden',
+    rate_limited: 'codeReport.analysis.analyzeRateLimited',
+    queue_full: 'codeReport.analysis.analyzeQueueFull',
+    disabled: 'codeReport.analysis.workersDisabled',
+  };
+
+  const analyzeNow: SubmitFunction = () => {
+    analyzing = true;
+    return async ({ result }) => {
+      analyzing = false;
+      if (result.type === 'success') {
+        toast.success($_('codeReport.analysis.analyzeQueued'));
+        await invalidateAll();
+      } else if (result.type === 'failure') {
+        const code = (result.data as { analyzeError?: string } | undefined)?.analyzeError ?? '';
+        toast.error($_(analyzeErrors[code] ?? 'codeReport.analysis.analyzeFailed'));
+      } else {
+        toast.error($_('integrations.errors.actionFailed'));
+      }
+    };
+  };
 
   const submit: SubmitFunction = () => {
     saving = true;
@@ -64,6 +89,9 @@
   };
 </script>
 
+<!-- outside the settings form (forms do not nest); the button below points at it with `form` -->
+<form id="analyze-now" method="POST" action="?/analyzeNow" use:enhance={analyzeNow}></form>
+
 <form
   method="POST"
   action="?/saveAnalysisSettings"
@@ -71,10 +99,38 @@
   class="k-card space-y-5 p-5"
   data-testid="service-analysis"
 >
-  <div>
-    <h2 class="text-base font-semibold text-white">{$_('codeReport.analysis.title')}</h2>
-    <p class="mt-1 max-w-2xl text-sm text-fg-muted">{$_('codeReport.analysis.description')}</p>
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h2 class="text-base font-semibold text-white">{$_('codeReport.analysis.title')}</h2>
+      <p class="mt-1 max-w-2xl text-sm text-fg-muted">{$_('codeReport.analysis.description')}</p>
+    </div>
+    {#if analysis.workersEnabled && canUpdate}
+      <button
+        type="submit"
+        form="analyze-now"
+        class="k-btn k-btn-secondary"
+        disabled={analyzing}
+        title={$_('codeReport.analysis.analyzeNowHelp', {
+          values: { branch: analysis.defaultBranch ?? '—' },
+        })}
+        data-testid="analyze-now"
+      >
+        {#if analyzing}<LoaderCircle class="h-4 w-4 animate-spin" />{:else}<Play class="h-4 w-4" />{/if}
+        {$_('codeReport.analysis.analyzeNow')}
+      </button>
+    {/if}
   </div>
+
+  {#if !analysis.workersEnabled}
+    <div
+      class="rounded-xl border border-white/10 bg-white/[0.02] p-3 text-sm"
+      role="status"
+      data-testid="workers-disabled"
+    >
+      <p class="font-medium text-fg">{$_('codeReport.analysis.workersDisabled')}</p>
+      <p class="mt-1 text-xs text-fg-muted">{$_('codeReport.analysis.workersDisabledHelp')}</p>
+    </div>
+  {/if}
 
   <Field label={$_('codeReport.analysis.autoAnalyze')} help={$_('codeReport.analysis.autoAnalyzeHelp')}>
     {#snippet children(control)}

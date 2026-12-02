@@ -1265,7 +1265,15 @@
       "effective": "Se analizarán los push a: {branches}.",
       "effectiveDefault": "Se analizará la rama por defecto del repositorio ({branch}).",
       "effectiveOff": "No se analizará ningún push.",
-      "organizationLink": "Cambiar los valores de la organización"
+      "organizationLink": "Cambiar los valores de la organización",
+      "analyzeNow": "Analizar ahora",
+      "analyzeNowHelp": "Analiza la rama por defecto del repositorio ({branch}) sin esperar a un push.",
+      "analyzeQueued": "Análisis en cola.",
+      "analyzeRateLimited": "Espera un minuto antes de volver a analizar este servicio.",
+      "analyzeQueueFull": "La cola de análisis está llena. Inténtalo más tarde.",
+      "analyzeFailed": "No se pudo lanzar el análisis.",
+      "workersDisabled": "Análisis automático desactivado",
+      "workersDisabledHelp": "El administrador de GitOps ha desactivado los workers de análisis (ANALYSIS_WORKERS_ENABLED). Los push y los análisis manuales no se ponen en cola."
     }
   },
   "orgSettings": {

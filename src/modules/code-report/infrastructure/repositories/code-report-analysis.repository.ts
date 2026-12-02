@@ -7,6 +7,29 @@ import {
 import { CodeReportAnalysisEntity } from '#lib/database/schemas';
 import { ServiceAnalysisOverview } from './service-analysis-overview';
 
+// a GitDB row predicate (`where` takes `{ kind, test, debug }`, not a bare function)
+const predicate = (debug: string, test: (row: Record<string, unknown>) => boolean) => ({
+  kind: 'predicate' as const,
+  test,
+  debug,
+});
+const idIn = (ids: string[]) => {
+  const wanted = new Set(ids);
+  return predicate('id in ids', (row) => wanted.has(String(row.id)));
+};
+
+const OPEN_STATUSES: readonly string[] = ['queued', 'in_progress'];
+
+type AnalysisChanges = {
+  status?: CodeReportAnalysisStatus;
+  result?: unknown;
+  summary?: unknown;
+  securityPolicies?: unknown;
+  error?: string | null;
+  gitInfo?: CodeReportGitInfo;
+  trigger?: string;
+};
+
 export class CodeReportAnalysisRepository extends Repository {
   private readonly overview = new ServiceAnalysisOverview();
 
@@ -51,28 +74,82 @@ export class CodeReportAnalysisRepository extends Repository {
     tool: string;
     status: CodeReportAnalysisStatus;
     gitInfo?: CodeReportGitInfo;
+    trigger?: string;
   }): Promise<void> {
-    await this.db.insert(CodeReportAnalysisEntity).values({
-      id: input.id,
-      serviceId: input.serviceId,
-      tool: input.tool,
-      status: input.status,
-      gitInfo: input.gitInfo,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
+    await this.createMany([input]);
+  }
+
+  /** One GitDB commit for the whole batch. */
+  async createMany(
+    inputs: {
+      id: string;
+      serviceId: string;
+      tool: string;
+      status: CodeReportAnalysisStatus;
+      gitInfo?: CodeReportGitInfo;
+      trigger?: string;
+    }[],
+  ): Promise<void> {
+    if (inputs.length === 0) return;
+    const now = new Date().toISOString();
+    await this.db.insert(CodeReportAnalysisEntity).values(
+      inputs.map((input) => ({
+        id: input.id,
+        serviceId: input.serviceId,
+        tool: input.tool,
+        status: input.status,
+        gitInfo: input.gitInfo,
+        trigger: input.trigger,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    );
+  }
+
+  /** The same changes on several rows, in one GitDB commit. */
+  async updateMany(ids: string[], changes: AnalysisChanges): Promise<void> {
+    if (ids.length === 0) return;
+    await this.db
+      .update(CodeReportAnalysisEntity)
+      .set({ ...changes, updatedAt: new Date().toISOString() })
+      .where(idIn(ids));
+  }
+
+  async deleteMany(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await this.db.delete(CodeReportAnalysisEntity).where(idIn(ids));
+  }
+
+  /** Rows still `queued` / `in_progress` among `ids`. */
+  async findUnfinished(ids: string[]): Promise<CodeReportAnalysisDomain[]> {
+    if (ids.length === 0) return [];
+    const result = await this.db
+      .select()
+      .from(CodeReportAnalysisEntity)
+      .where(idIn(ids));
+    return result.rows
+      .map((row: any) => new CodeReportAnalysisDomain(row))
+      .filter((analysis: CodeReportAnalysisDomain) => OPEN_STATUSES.includes(analysis.status));
+  }
+
+  /** Open (`queued` / `in_progress`) rows started by any of `triggers`. */
+  async findOpenByTriggers(triggers: readonly string[]): Promise<CodeReportAnalysisDomain[]> {
+    const result = await this.db
+      .select()
+      .from(CodeReportAnalysisEntity)
+      .where(
+        predicate(
+          'open rows of the queue',
+          (row) =>
+            OPEN_STATUSES.includes(String(row.status)) && triggers.includes(String(row.trigger ?? '')),
+        ),
+      );
+    return result.rows.map((row: any) => new CodeReportAnalysisDomain(row));
   }
 
   async update(
     id: string,
-    changes: {
-      status?: CodeReportAnalysisStatus;
-      result?: unknown;
-      summary?: unknown;
-      securityPolicies?: unknown;
-      error?: string | null;
-      gitInfo?: CodeReportGitInfo;
-    },
+    changes: AnalysisChanges,
   ): Promise<void> {
     await this.db
       .update(CodeReportAnalysisEntity)

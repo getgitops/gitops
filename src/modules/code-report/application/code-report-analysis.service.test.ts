@@ -18,6 +18,35 @@ class FakeAnalysisRepository {
     this.rows.set(input.id, { ...input, createdAt: new Date(), updatedAt: new Date() });
   }
 
+  async createMany(inputs: (Record<string, unknown> & { id: string })[]) {
+    for (const input of inputs) await this.create(input);
+  }
+
+  async updateMany(ids: string[], changes: Record<string, unknown>) {
+    for (const id of ids) await this.update(id, changes);
+  }
+
+  async findUnfinished(ids: string[]) {
+    return ids
+      .map((id) => this.rows.get(id))
+      .filter((row) => row && ['queued', 'in_progress'].includes(String(row.status)))
+      .map((row) => new CodeReportAnalysisDomain(row));
+  }
+
+  async findOpenByTriggers(triggers: readonly string[]) {
+    return [...this.rows.values()]
+      .filter(
+        (row) =>
+          ['queued', 'in_progress'].includes(String(row.status)) &&
+          triggers.includes(String(row.trigger ?? '')),
+      )
+      .map((row) => new CodeReportAnalysisDomain(row));
+  }
+
+  async deleteMany(ids: string[]) {
+    for (const id of ids) this.rows.delete(id);
+  }
+
   async update(id: string, changes: Record<string, unknown>) {
     if (this.failUpdates) throw new Error('GitDB write failed');
     const defined = Object.fromEntries(
@@ -256,5 +285,77 @@ describe('CodeReportAnalysisService events', () => {
     const serialized = JSON.stringify(events.events);
     expect(serialized).not.toContain('AKIAIOSFODNN7EXAMPLE');
     expect(serialized).not.toContain('CVE-1');
+  });
+});
+
+describe('CodeReportAnalysisService queue analyses', () => {
+  let repository: FakeAnalysisRepository;
+  let events: RecordingEventBus;
+  let service: CodeReportAnalysisService;
+
+  const queued = (id: string, tool = 'trivy') => ({
+    id,
+    serviceId: SERVICE.id,
+    tool,
+    gitInfo: { branch: 'main', commit: 'abc' },
+    trigger: 'push',
+  });
+
+  beforeEach(() => {
+    repository = new FakeAnalysisRepository();
+    events = new RecordingEventBus();
+    service = new CodeReportAnalysisService(
+      repository as never,
+      { findById: async (id) => (id === SERVICE.id ? SERVICE : null) },
+      { listByProject: async () => [] },
+      { events, projects: { getProject: async () => ({ organization: { id: 'org-1' } }) } },
+    );
+  });
+
+  it('creates queued rows with the trigger and moves them through the job lifecycle', async () => {
+    await service.createQueued([queued('a1'), queued('a2', 'gitleaks')]);
+    expect(repository.rows.get('a1')).toMatchObject({ status: 'queued', trigger: 'push' });
+
+    await service.markInProgress(['a1', 'a2']);
+    expect(repository.rows.get('a2')?.status).toBe('in_progress');
+    await service.markQueued(['a1'], { gitInfo: { branch: 'main', commit: 'def' } });
+    expect(repository.rows.get('a1')).toMatchObject({ status: 'queued', gitInfo: { commit: 'def' } });
+  });
+
+  it('failMany fails only open rows, keeps the code and publishes analysis.failed', async () => {
+    await service.createQueued([queued('a1'), queued('a2', 'gitleaks')]);
+    repository.rows.get('a2')!.status = 'completed';
+    await service.failMany(['a1', 'a2'], 'clone_failed');
+    expect(repository.rows.get('a1')).toMatchObject({ status: 'failed', error: 'clone_failed' });
+    expect(repository.rows.get('a2')?.status).toBe('completed');
+    expect(events.types()).toEqual(['code_report.analysis.failed']);
+  });
+
+  it('marks queue analyses left open by a restart as interrupted, but never CLI ones', async () => {
+    await service.createQueued([queued('a1'), { ...queued('a2'), trigger: 'initial_sync' }]);
+    await service.markInProgress(['a2']);
+    const ci = await service.startAnalysis({ serviceId: SERVICE.id, tool: 'trivy', trigger: 'ci' });
+    const legacy = await service.startAnalysis({ serviceId: SERVICE.id, tool: 'syft' });
+
+    expect(await service.failInterruptedJobAnalyses(['push', 'manual', 'initial_sync'])).toBe(2);
+    expect(repository.rows.get('a1')).toMatchObject({ status: 'failed', error: 'interrupted' });
+    expect(repository.rows.get('a2')).toMatchObject({ status: 'failed', error: 'interrupted' });
+    expect(repository.rows.get(ci.id)?.status).toBe('in_progress');
+    expect(repository.rows.get(legacy.id)?.status).toBe('in_progress');
+  });
+
+  it('saveJobResult completes an open job analysis like the CLI report does', async () => {
+    await service.createQueued([queued('a1')]);
+    await service.markInProgress(['a1']);
+    const done = await service.saveJobResult('a1', { result: trivyResult, summary: { total: 3 } });
+    expect(done).toMatchObject({ status: 'completed', summary: { total: 3 }, trigger: 'push' });
+    expect(events.types()).toEqual(['code_report.analysis.completed']);
+    // the second time the row is no longer open
+    await expect(service.saveJobResult('a1', { result: trivyResult })).rejects.toThrow('not open');
+  });
+
+  it('saveJobResult refuses CLI analyses', async () => {
+    const ci = await service.startAnalysis({ serviceId: SERVICE.id, tool: 'trivy', trigger: 'ci' });
+    await expect(service.saveJobResult(ci.id, { result: trivyResult })).rejects.toThrow('job');
   });
 });

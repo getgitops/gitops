@@ -5,7 +5,9 @@ import { cancanService } from '#modules/auth';
 import {
   ANALYSIS_TOOLS,
   analysisSettingsService,
+  analysisWorkersEnabled,
   gitRepositoryService,
+  manualAnalysisService,
   repositoryAssignmentService,
 } from '#modules/git-providers';
 import { analysisFieldErrors, readBranchPatterns } from '#lib/server/analysis-settings';
@@ -108,6 +110,7 @@ export async function load({ parent, params, locals }) {
                 override: service.analysisSettings ?? null,
                 tools: [...ANALYSIS_TOOLS],
                 defaultBranch: repository?.defaultBranch ?? null,
+                workersEnabled: analysisWorkersEnabled(),
               };
             })
         : null;
@@ -242,6 +245,46 @@ export const actions = {
       });
     }
     return { analysisSaved: true };
+  },
+
+  /** "Analyze now": queues the default branch of a service connected to a repository (1 per minute). */
+  analyzeNow: async ({ params, locals }) => {
+    const project = await projectService.getProjectBySlug(params.slug);
+    const canUpdate = await cancanService.canSessionUser(
+      locals.user,
+      'project:codereport:reports:update',
+      {
+        scope: 'project',
+        projectId: project.id,
+        organizationId: project.organization?.id,
+      },
+    );
+    if (!canUpdate) return fail(403, { analyzeError: 'forbidden' });
+
+    let service;
+    try {
+      service = await codeReportService.getByProjectIdAndSlug(project.id, params.serviceSlug);
+    } catch {
+      return fail(404, { analyzeError: 'not_found' });
+    }
+    if (!service.source) return fail(400, { analyzeError: 'not_connected' });
+
+    const result = await manualAnalysisService.analyzeNow(service.id);
+    if (result.queued) return { analyzeQueued: true };
+    switch (result.reason) {
+      case 'rate_limited':
+        return fail(429, { analyzeError: 'rate_limited' });
+      case 'queue_full':
+        return fail(503, { analyzeError: 'queue_full' });
+      case 'disabled':
+        return fail(409, { analyzeError: 'disabled' });
+      case 'not_found':
+        return fail(404, { analyzeError: 'not_found' });
+      case 'not_connected':
+        return fail(400, { analyzeError: 'not_connected' });
+      default:
+        return fail(500, { analyzeError: 'failed' });
+    }
   },
 
   uploadAnalysis: async ({ request, params, locals }) => {

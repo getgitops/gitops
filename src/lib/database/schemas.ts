@@ -207,6 +207,8 @@ export const CodeReportAnalysisEntity = entity('code_report_analyses', {
   securityPolicies: json(),
   error: text(),
   gitInfo: json(),
+  // what started it: push | manual | initial_sync (analysis queue) or ci (CLI / Action); null = legacy
+  trigger: text(),
   createdAt: timestamp()
     .notNull()
     .$defaultFn(() => new Date().toISOString()),

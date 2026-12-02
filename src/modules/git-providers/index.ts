@@ -6,16 +6,24 @@ import {
 } from './application/git-connection.service';
 import { GitWebhookService } from './application/git-webhook.service';
 import { GitRepositoryService } from './application/git-repository.service';
-import {
-  RepositoryAssignmentService,
-  type RepositoryAssignment,
-} from './application/repository-assignment.service';
+import { RepositoryAssignmentService } from './application/repository-assignment.service';
 import { AnalysisSettingsService } from './application/analysis-settings.service';
-import { PushAnalysisService, type AcceptedPush } from './application/push-analysis.service';
-import type { ProjectGateway, ServiceAnalysisGateway, ServiceGateway } from './application/ports';
+import { PushAnalysisService } from './application/push-analysis.service';
+import { pushAcceptedHandler, repositoryAssignedHandler } from './application/analysis-triggers';
+import { AnalysisJobService } from './application/analysis-jobs.service';
+import { ManualAnalysisService } from './application/manual-analysis.service';
+import type {
+  AnalysisRecordsGateway,
+  ProjectGateway,
+  ServiceAnalysisGateway,
+  ServiceGateway,
+} from './application/ports';
+import { QUEUE_TRIGGERS } from './domain/analysis-job';
+import { readAnalysisWorkersConfig } from './infrastructure/config/analysis-workers.config';
+import { getAnalysisQueueSlot } from './infrastructure/queue/analysis-queue.slot';
 import { GitProviderSettingsRepository } from './infrastructure/repositories/git-provider-settings.repository';
 import { GitRepositoryRepository } from './infrastructure/repositories/git-repository.repository';
-import { codeReportService } from '../code-report';
+import { codeReportAnalysisService, codeReportService } from '../code-report';
 import { projectService } from '../projects';
 import { eventBus } from '#lib/server/events';
 import { createLogger } from '#lib/server/logger';
@@ -37,6 +45,18 @@ export {
 export * from './domain/git-events';
 export * from './domain/git-repository.domain';
 export * from './domain/analysis-settings';
+export * from './domain/analysis-job';
+export {
+  AnalysisJobService,
+  type AnalysisRequest,
+  type EnqueueOutcome,
+} from './application/analysis-jobs.service';
+export {
+  ManualAnalysisService,
+  MANUAL_ANALYSIS_INTERVAL_MS,
+  type ManualAnalysisResult,
+} from './application/manual-analysis.service';
+export { InMemoryAnalysisQueue } from './infrastructure/queue/in-memory-analysis-queue';
 export { AnalysisSettingsService } from './application/analysis-settings.service';
 export { PushAnalysisService, type AcceptedPush } from './application/push-analysis.service';
 export { GitRepositoryService, errorCode } from './application/git-repository.service';
@@ -165,13 +185,38 @@ export const gitRepositoryService = new GitRepositoryService(
   projectGateway,
 );
 
-/**
- * Extension point of the analysis queue (#158): called after each repository assigned to a
- * project. Nothing is queued yet.
- */
-export function onRepositoryAssigned(assignment: RepositoryAssignment): void {
-  log.debug({ ...assignment }, '[git-providers] repository assigned');
+const analysisRecords: AnalysisRecordsGateway = {
+  createQueued: (items) => codeReportAnalysisService.createQueued(items),
+  markQueued: (ids, changes) => codeReportAnalysisService.markQueued(ids, changes),
+  markInProgress: (ids) => codeReportAnalysisService.markInProgress(ids),
+  failMany: (ids, error) => codeReportAnalysisService.failMany(ids, error),
+  deleteMany: (ids) => codeReportAnalysisService.deleteMany(ids),
+  failInterrupted: () => codeReportAnalysisService.failInterruptedJobAnalyses(QUEUE_TRIGGERS),
+};
+
+const analysisWorkersConfig = readAnalysisWorkersConfig();
+const queueSlot = getAnalysisQueueSlot(analysisWorkersConfig);
+
+/** The analysis queue of this process and the analyses it owns (ADR 0007). */
+export const analysisJobService = new AnalysisJobService(
+  queueSlot.queue,
+  analysisRecords,
+  gitRepositoryRepository,
+  () => analysisWorkersConfig.enabled,
+);
+queueSlot.onReaped = (outcomes) => analysisJobService.handleReaped(outcomes);
+queueSlot.sweep = () => analysisJobService.reapExpired();
+
+/** `false` when `ANALYSIS_WORKERS_ENABLED=false`: nothing is queued and the UI says so. */
+export function analysisWorkersEnabled(): boolean {
+  return analysisJobService.isEnabled();
 }
+
+export const onRepositoryAssigned = repositoryAssignedHandler(
+  analysisJobService,
+  serviceGateway,
+  analysisSettingsService,
+);
 
 export const repositoryAssignmentService = new RepositoryAssignmentService(
   connectionRepository,
@@ -187,13 +232,7 @@ export const gitConnectionService = new GitConnectionService(connectionRepositor
   onRemoved: (connection) => gitRepositoryService.connectionRemoved(connection),
 });
 
-/**
- * Extension point of the analysis queue (#158): a push that passed `shouldAnalyze` ends up here.
- * Nothing is queued yet.
- */
-export function onPushAccepted(push: AcceptedPush): void {
-  log.debug({ ...push }, '[git-providers] push accepted');
-}
+export const onPushAccepted = pushAcceptedHandler(analysisJobService);
 
 export const pushAnalysisService = new PushAnalysisService(
   gitRepositoryRepository,
@@ -202,7 +241,7 @@ export const pushAnalysisService = new PushAnalysisService(
   onPushAccepted,
 );
 
-/** Webhook events: the catalog follows repositories; a push is evaluated and logged, not queued (#158). */
+/** Webhook events: the catalog follows repositories; an accepted push is queued for analysis. */
 export const gitWebhookService = new GitWebhookService(
   connectionRepository,
   gitRepositoryService.eventHandlers({
@@ -212,17 +251,30 @@ export const gitWebhookService = new GitWebhookService(
   }),
 );
 
+/** "Analyze now" of the service detail: default branch, one request per service and minute. */
+export const manualAnalysisService = new ManualAnalysisService(
+  analysisJobService,
+  serviceGateway,
+  projectGateway,
+  gitRepositoryRepository,
+  analysisSettingsService,
+);
+
 const SUBSCRIBED_KEY = Symbol.for('gitops.git-providers.subscribed');
 type GlobalWithFlag = typeof globalThis & { [SUBSCRIBED_KEY]?: boolean };
 
 /**
  * Once per process (HMR-safe), called from `hooks.server.ts`: a deleted service or project
- * releases its repositories back to the catalog.
+ * releases its repositories back to the catalog, and analyses a restart left open are marked
+ * `interrupted`.
  */
 export function registerGitProviders(): void {
   const scope = globalThis as GlobalWithFlag;
   if (scope[SUBSCRIBED_KEY]) return;
   scope[SUBSCRIBED_KEY] = true;
+  analysisJobService
+    .recoverInterrupted()
+    .catch((error) => log.error({ err: error }, '[git-providers] recovering analyses failed'));
   eventBus.subscribe('code_report.service.deleted', (event) =>
     gitRepositoryService.serviceDeleted(event.payload.serviceId),
   );

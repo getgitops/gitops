@@ -42,6 +42,7 @@
         override: { autoAnalyze: boolean; branches: string[] | null } | null;
         tools: string[];
         defaultBranch: string | null;
+        workersEnabled: boolean;
       } | null;
       repository: {
         id: string;

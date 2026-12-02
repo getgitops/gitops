@@ -179,6 +179,7 @@ describe('RepositoryAssignmentService', () => {
       serviceId: expect.any(String),
       repositoryId: 'a',
       connectionId: 'conn-1',
+      provider: 'github',
       defaultBranch: 'main',
     });
   });

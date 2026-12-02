@@ -92,7 +92,12 @@ export class CodeReportAnalysisService {
   }
 
   // called when a scan tool starts running against a service, reports 'in_progress' with no result yet
-  async startAnalysis(input: { serviceId: string; tool: string; gitInfo?: CodeReportGitInfo }) {
+  async startAnalysis(input: {
+    serviceId: string;
+    tool: string;
+    gitInfo?: CodeReportGitInfo;
+    trigger?: string;
+  }) {
       // const serviceId = input.serviceId?.trim();
       // if (!serviceId) {
       //   throw new Error('Service is required');
@@ -115,8 +120,16 @@ export class CodeReportAnalysisService {
       tool,
       status: 'in_progress',
       gitInfo: input.gitInfo,
+      trigger: input.trigger,
     });
-    return { id, serviceId: input.serviceId, tool, status: 'in_progress', gitInfo: input.gitInfo };
+    return {
+      id,
+      serviceId: input.serviceId,
+      tool,
+      status: 'in_progress',
+      gitInfo: input.gitInfo,
+      trigger: input.trigger,
+    };
     // return this.getById(id);
   }
 
@@ -357,6 +370,70 @@ export class CodeReportAnalysisService {
     return this.getById(id);
   }
 
+  // --- analysis queue (ADR 0007): one `queued` row per tool of a job, moved by the job's lifecycle ---
+
+  /** Creates the `queued` rows of a job, in one GitDB commit. */
+  async createQueued(
+    items: { id: string; serviceId: string; tool: string; gitInfo: CodeReportGitInfo; trigger: string }[],
+  ) {
+    await this.repository.createMany(items.map((item) => ({ ...item, status: 'queued' as const })));
+  }
+
+  /** Back to `queued` (a retry, or a coalesced push), with the git info of the newest request. */
+  async markQueued(ids: string[], changes: { gitInfo?: CodeReportGitInfo; trigger?: string } = {}) {
+    await this.repository.updateMany(ids, { ...changes, status: 'queued', error: null });
+  }
+
+  async markInProgress(ids: string[]) {
+    await this.repository.updateMany(ids, { status: 'in_progress', error: null });
+  }
+
+  /** Definitive failure of a job: `error` is a short code. Publishes `code_report.analysis.failed`. */
+  async failMany(ids: string[], error: string) {
+    const open = await this.repository.findUnfinished(ids);
+    await this.repository.updateMany(
+      open.map((analysis) => analysis.id),
+      { status: 'failed', error },
+    );
+    for (const analysis of open) {
+      await this.publishFailed(analysis, analysis.gitInfo, error);
+    }
+  }
+
+  async deleteMany(ids: string[]) {
+    await this.repository.deleteMany(ids);
+  }
+
+  /** Startup: rows the queue owned that a restart left open can never finish. Returns how many. */
+  async failInterruptedJobAnalyses(triggers: readonly string[]) {
+    const open = await this.repository.findOpenByTriggers(triggers);
+    await this.repository.updateMany(
+      open.map((analysis) => analysis.id),
+      { status: 'failed', error: 'interrupted' },
+    );
+    return open.length;
+  }
+
+  /**
+   * What the internal worker API (#159) calls to store the result of one tool of a job. Same path
+   * as the CLI's `completed` report (summary, frozen security policies, events), but only for rows
+   * that belong to the queue and are still open.
+   */
+  async saveJobResult(
+    analysisId: string,
+    input: { result: unknown; summary?: unknown; gitInfo?: CodeReportGitInfo },
+  ) {
+    const analysis = await this.repository.findById(analysisId);
+    if (!analysis) throw new Error('Analysis not found');
+    if (analysis.trigger === 'ci' || !analysis.trigger) {
+      throw new Error('Analysis does not belong to a job');
+    }
+    if (analysis.status !== 'queued' && analysis.status !== 'in_progress') {
+      throw new Error('Analysis is not open');
+    }
+    return this.completeAnalysis(analysisId, input);
+  }
+
   async deleteAnalysis(id: string) {
     const analysis = await this.repository.findById(id);
     if (!analysis) {
@@ -395,6 +472,7 @@ export class CodeReportAnalysisService {
       serviceId: input.serviceId,
       tool: input.tool?.trim() || 'api',
       gitInfo: input.gitInfo,
+      trigger: 'ci',
     });
 
     if (input.status === 'completed') {

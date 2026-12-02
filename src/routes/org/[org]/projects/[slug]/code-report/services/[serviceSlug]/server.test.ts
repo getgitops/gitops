@@ -17,6 +17,8 @@ vi.mock('#modules/code-report', () => ({
 vi.mock('#modules/git-providers', () => ({
   gitRepositoryService: { findByService: async () => null },
   repositoryAssignmentService: {},
+  manualAnalysisService: {},
+  analysisWorkersEnabled: () => true,
 }));
 vi.mock('#lib/server/git-connections', () => ({
   canManageProjectRepositories: async () => false,

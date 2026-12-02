@@ -76,4 +76,7 @@ export const variables = defineEnvVars({
   GITHUB_APP_WEBHOOK_SECRET: optional,
   GITHUB_API_URL: optional,
   GITHUB_WEB_URL: optional,
+  ANALYSIS_WORKERS_ENABLED: optional,
+  ANALYSIS_INITIAL_SYNC_CONCURRENCY: optional,
+  ANALYSIS_QUEUE_MAX: optional,
 });

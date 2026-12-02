@@ -1,3 +1,4 @@
+import type { GitProviderId } from '../domain/git-provider';
 import { createLogger } from '#lib/server/logger';
 import {
   GitRepositoryError,
@@ -9,13 +10,14 @@ import type { ProjectGateway, ProjectRef, ServiceGateway } from './ports';
 
 const log = createLogger('git-repositories');
 
-/** What `onAssigned` receives after each successful assignment (the analysis queue, #158, plugs in here). */
+/** What `onAssigned` receives after each successful assignment (the analysis queue plugs in here). */
 export type RepositoryAssignment = {
   organizationId: string;
   projectId: string;
   serviceId: string;
   repositoryId: string;
   connectionId: string;
+  provider: GitProviderId;
   defaultBranch: string;
 };
 
@@ -44,7 +46,7 @@ export class RepositoryAssignmentService {
     private readonly repositories: GitRepositoryRepositoryPort,
     private readonly services: ServiceGateway,
     private readonly projects: ProjectGateway,
-    /** called after each successful assignment; no-op until the analysis queue exists (#158) */
+    /** called after each successful assignment; `index.ts` queues the initial analysis */
     private readonly onAssigned: (assignment: RepositoryAssignment) => void | Promise<void> = () => {},
     /** the organization's default tools, copied into each service created from a repository */
     private readonly defaultTools?: (organizationId: string) => Promise<string[]>,
@@ -211,6 +213,7 @@ export class RepositoryAssignmentService {
         serviceId,
         repositoryId: repository.id,
         connectionId: repository.connectionId,
+        provider: repository.provider,
         defaultBranch: repository.defaultBranch,
       });
     } catch (error) {

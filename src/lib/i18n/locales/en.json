@@ -1265,7 +1265,15 @@
       "effective": "Pushes to these will be analyzed: {branches}.",
       "effectiveDefault": "The repository's default branch ({branch}) will be analyzed.",
       "effectiveOff": "No push will be analyzed.",
-      "organizationLink": "Change the organization defaults"
+      "organizationLink": "Change the organization defaults",
+      "analyzeNow": "Analyze now",
+      "analyzeNowHelp": "Analyzes the repository's default branch ({branch}) without waiting for a push.",
+      "analyzeQueued": "Analysis queued.",
+      "analyzeRateLimited": "Wait a minute before analyzing this service again.",
+      "analyzeQueueFull": "The analysis queue is full. Try again later.",
+      "analyzeFailed": "The analysis could not be started.",
+      "workersDisabled": "Automatic analysis disabled",
+      "workersDisabledHelp": "The GitOps administrator turned analysis workers off (ANALYSIS_WORKERS_ENABLED). Pushes and manual analyses are not queued."
     }
   },
   "orgSettings": {

@@ -1,7 +1,7 @@
 import { Domain } from '#lib/server/domain/domain';
 import type { PolicyComplianceReport } from '#lib/code-report/policy-evaluation';
 
-export type CodeReportAnalysisStatus = 'in_progress' | 'completed' | 'failed';
+export type CodeReportAnalysisStatus = 'queued' | 'in_progress' | 'completed' | 'failed';
 
 export interface CodeReportGitInfo {
   repositoryUrl?: string | null;
@@ -25,6 +25,8 @@ export class CodeReportAnalysisDomain extends Domain {
   public securityPolicies: PolicyComplianceReport | null = null;
   public error?: string | null = null;
   public gitInfo?: CodeReportGitInfo | null = null;
+  /** push | manual | initial_sync (analysis queue) or ci (CLI / Action); null on legacy rows */
+  public trigger?: string | null = null;
 
   constructor(data: any) {
     super(data);
@@ -36,6 +38,7 @@ export class CodeReportAnalysisDomain extends Domain {
     this.securityPolicies = data.securityPolicies ?? null;
     this.error = data.error ?? null;
     this.gitInfo = data.gitInfo ?? null;
+    this.trigger = data.trigger ?? null;
   }
 
   toJson() {
@@ -49,6 +52,7 @@ export class CodeReportAnalysisDomain extends Domain {
       securityPolicies: this.securityPolicies,
       error: this.error,
       gitInfo: this.gitInfo,
+      trigger: this.trigger,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
     };
