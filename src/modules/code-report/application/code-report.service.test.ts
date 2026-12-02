@@ -14,6 +14,10 @@ class FakeServiceRepository {
     return this.rows.find((row) => row.projectId === projectId && row.slug === slug) ?? null;
   }
 
+  async findBySlugGlobal(slug: string) {
+    return this.rows.find((row) => row.slug === slug) ?? null;
+  }
+
   async create(input: Record<string, unknown>) {
     this.rows.push(new CodeReportServiceDomain(input));
   }
@@ -87,5 +91,21 @@ describe('CodeReportService events', () => {
     await expect(service.deleteService('missing')).rejects.toThrow();
 
     expect(events.events).toEqual([]);
+  });
+
+  it('rejects a slug already used by a service of another project', async () => {
+    repository.rows.push(
+      new CodeReportServiceDomain({ id: 's-1', projectId: 'project-2', slug: 'api', name: 'API' }),
+    );
+    await expect(service.createService({ project: 'shop', name: 'API' })).rejects.toThrow(
+      /already exists/,
+    );
+  });
+
+  it('stores the repository source of a service created from a repository', async () => {
+    const source = { provider: 'github', connectionId: 'c-1', repositoryId: 'r-1' };
+    const created = await service.createService({ projectId: 'project-1', name: 'API', source });
+    expect(created.source).toEqual(source);
+    expect((await service.createService({ project: 'shop', name: 'Web' })).source).toBeNull();
   });
 });

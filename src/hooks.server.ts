@@ -6,6 +6,7 @@ import { organizationService } from '#modules/organization';
 import { projectService } from '#modules/projects';
 import { purgeProjectChannels, registerAlertEngine } from '#modules/alerts';
 import { registerStateIac } from '#modules/state-iac';
+import { registerGitProviders } from '#modules/git-providers';
 import { getMonitoringConfig, startMonitoring } from '#modules/monitoring';
 import { startCveFeed } from '#modules/cve-feed';
 import {
@@ -66,6 +67,7 @@ const serverReady = (async () => {
   );
   // State IaC bindings follow the projects they point at
   registerStateIac();
+  registerGitProviders();
   await refreshBootstrapState();
   markServerReady();
   // monitoring needs GitDB; if its repository or runtime can't start, the rest of the app still does

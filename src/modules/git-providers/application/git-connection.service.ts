@@ -49,6 +49,8 @@ export type GitConnectionServiceOptions = {
   nonces?: UsedNonces;
   now?: () => number;
   generateId?: () => string;
+  /** runs after a connection is removed: the repository catalog disconnects its repositories */
+  onRemoved?: (connection: GitConnectionDomain) => Promise<void> | void;
 };
 
 export type BeginConnectInput = {
@@ -215,6 +217,7 @@ export class GitConnectionService {
     const connection = await this.find(id, organizationId);
     if (connection.status === 'removed') return connection;
     await this.connections.update(id, { status: 'removed' });
+    await this.options.onRemoved?.(connection);
     return (await this.connections.findById(id)) ?? connection;
   }
 

@@ -2,9 +2,11 @@
   import { enhance } from '$app/forms';
   import type { SubmitFunction } from '$app/forms';
   import { createPageStore } from '#lib/page-store';
-  import { ArrowRight, Boxes, Clock, Plus, Search, X } from '@lucide/svelte';
+  import { ArrowRight, Boxes, Clock, GitBranch, Plus, Search, X } from '@lucide/svelte';
   import { Field, Modal, toast } from '#lib/components/ui';
   import { _, locale } from '#lib/i18n';
+  import AddRepositoriesModal from './AddRepositoriesModal.svelte';
+  import type { AvailableRepository, ServiceRepository } from './types';
 
   type SeverityCounts = {
     critical: number;
@@ -22,6 +24,8 @@
     tags: string[];
     lastScanAt?: string | null;
     severity?: SeverityCounts | null;
+    source?: { repositoryId: string } | null;
+    repository?: ServiceRepository | null;
   };
 
   // mismo código de color que /brand: critical = danger, high = brand, medium = warn, low = neutro
@@ -40,6 +44,12 @@
       services: ServiceRow[];
       project?: { slug?: string; organization?: { slug?: string | null } | null };
       canCreate: boolean;
+      repositories: {
+        canAdd: boolean;
+        available: AvailableRepository[];
+        connections: { id: string; name: string }[];
+        canReadIntegrations: boolean;
+      };
     };
     form: {
       success?: boolean;
@@ -75,6 +85,8 @@
       timeStyle: 'short',
     }).format(new Date(value));
   }
+
+  let repositoriesOpen = $state(false);
 
   // ---------- creación ----------
 
@@ -158,11 +170,23 @@
         Vulnerabilidades, dependencias y secretos expuestos del último análisis de cada servicio.
       </p>
     </div>
-    {#if data.canCreate}
-      <button type="button" class="k-btn k-btn-primary" onclick={openModal}>
-        <Plus class="h-4 w-4" />{$_('codeReport.services.addService')}
-      </button>
-    {/if}
+    <div class="flex flex-wrap items-center gap-2">
+      {#if data.repositories.canAdd}
+        <button
+          type="button"
+          class="k-btn k-btn-secondary"
+          onclick={() => (repositoriesOpen = true)}
+          data-testid="add-repositories"
+        >
+          <GitBranch class="h-4 w-4" />{$_('codeReport.repositories.add')}
+        </button>
+      {/if}
+      {#if data.canCreate}
+        <button type="button" class="k-btn k-btn-primary" onclick={openModal}>
+          <Plus class="h-4 w-4" />{$_('codeReport.services.addService')}
+        </button>
+      {/if}
+    </div>
   </header>
 
   {#if data.services.length > 0}
@@ -210,20 +234,46 @@
   {:else}
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {#each filteredServices as service (service.id)}
-        <a href={`${baseHref}/${service.slug}`} class="k-card k-card-hover group flex flex-col p-5">
+        <!-- stretched link: the whole card opens the service, the repository badge stays its own link -->
+        <div class="k-card k-card-hover group relative flex flex-col p-5">
           <div class="flex items-start gap-3">
             <span
               class="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-brand-500/30 bg-brand-500/10 text-brand-400"
               ><Boxes class="h-5 w-5" /></span
             >
             <div class="min-w-0 flex-1">
-              <p class="truncate font-semibold text-white">{service.name}</p>
+              <a
+                href={`${baseHref}/${service.slug}`}
+                class="block truncate font-semibold text-white after:absolute after:inset-0 after:content-['']"
+                >{service.name}</a
+              >
               <p class="truncate font-mono text-xs text-fg-subtle">{service.slug}</p>
             </div>
             <ArrowRight
               class="mt-1 h-4 w-4 shrink-0 text-fg-subtle transition group-hover:translate-x-0.5 group-hover:text-brand-400"
             />
           </div>
+
+          {#if service.repository}
+            <div class="relative z-10 mt-3 flex flex-wrap items-center gap-1.5">
+              <a
+                href={service.repository.htmlUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="k-badge max-w-full gap-1 hover:text-white"
+                title={service.repository.fullName}
+                data-testid="service-repository"
+              >
+                <GitBranch class="h-3 w-3 shrink-0" />
+                <span class="truncate font-mono"
+                  >{service.repository.owner}/{service.repository.name}</span
+                >
+              </a>
+              {#if service.repository.disconnected}
+                <span class="k-badge k-badge-warn">{$_('codeReport.repositories.disconnected')}</span>
+              {/if}
+            </div>
+          {/if}
 
           {#if service.description}
             <p class="mt-3 line-clamp-2 text-sm text-fg-muted">{service.description}</p>
@@ -267,11 +317,21 @@
               {/if}
             </div>
           </div>
-        </a>
+        </div>
       {/each}
     </div>
   {/if}
 </div>
+
+{#if data.repositories.canAdd}
+  <AddRepositoriesModal
+    bind:open={repositoriesOpen}
+    orgSlug={orgSlug}
+    repositories={data.repositories.available}
+    connections={data.repositories.connections}
+    canReadIntegrations={data.repositories.canReadIntegrations}
+  />
+{/if}
 
 <Modal
   bind:open={modalOpen}

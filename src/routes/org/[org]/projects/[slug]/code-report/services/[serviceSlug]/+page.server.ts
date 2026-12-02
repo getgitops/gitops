@@ -2,6 +2,14 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { codeReportService, codeReportAnalysisService } from '#modules/code-report';
 import { projectService } from '#modules/projects';
 import { cancanService } from '#modules/auth';
+import {
+  ANALYSIS_TOOLS,
+  analysisSettingsService,
+  gitRepositoryService,
+  repositoryAssignmentService,
+} from '#modules/git-providers';
+import { analysisFieldErrors, readBranchPatterns } from '#lib/server/analysis-settings';
+import { canManageProjectRepositories, repositoryErrorCode } from '#lib/server/git-connections';
 import { loadServiceMonitors } from '#lib/server/monitoring/service-monitors';
 
 const CODE_REPORT_TOOLS = ['trivy', 'syft', 'sbom', 'gitleaks'];
@@ -24,13 +32,18 @@ export async function load({ parent, params, locals }) {
     throw error(403, 'Forbidden');
   }
 
-  const [canCreate, canDelete] = await Promise.all([
+  const [canCreate, canDelete, canUpdate] = await Promise.all([
     cancanService.canSessionUser(locals.user, 'project:codereport:reports:create', {
       scope: 'project',
       projectId: project.id,
       organizationId: project.organization?.id,
     }),
     cancanService.canSessionUser(locals.user, 'project:codereport:reports:delete', {
+      scope: 'project',
+      projectId: project.id,
+      organizationId: project.organization?.id,
+    }),
+    cancanService.canSessionUser(locals.user, 'project:codereport:reports:update', {
       scope: 'project',
       projectId: project.id,
       organizationId: project.organization?.id,
@@ -67,7 +80,53 @@ export async function load({ parent, params, locals }) {
       'code report service detail loaded',
     );
 
+    // the repository behind the service (only for services created from one)
+    const repository = service.source
+      ? await gitRepositoryService.findByService(service.id)
+      : null;
+    const [canReadRepository, canRemoveRepository] = repository
+      ? await Promise.all([
+          canManageProjectRepositories(locals, project, 'read'),
+          canManageProjectRepositories(locals, project, 'delete'),
+        ])
+      : [false, false];
+
+    // analysis on push only applies to services connected to a repository
+    const organizationId = project.organization?.id;
+    const analysis =
+      service.source && organizationId
+        ? await analysisSettingsService
+            .getOrganizationDefaults(organizationId)
+            .then(async (defaults) => {
+              const effective = await analysisSettingsService.effectiveForService(
+                organizationId,
+                service,
+              );
+              return {
+                effective,
+                organizationBranches: defaults.branches,
+                override: service.analysisSettings ?? null,
+                tools: [...ANALYSIS_TOOLS],
+                defaultBranch: repository?.defaultBranch ?? null,
+              };
+            })
+        : null;
+
     return {
+      analysis,
+      canUpdate,
+      repository:
+        repository && canReadRepository
+          ? {
+              id: repository.id,
+              owner: repository.owner,
+              name: repository.name,
+              fullName: repository.fullName,
+              htmlUrl: repository.htmlUrl,
+              disconnected: repository.status === 'disconnected',
+            }
+          : null,
+      canRemoveRepository: Boolean(repository && canReadRepository && canRemoveRepository),
       service,
       latestAnalysis,
       latestByTool,
@@ -110,6 +169,79 @@ export const actions = {
     }
 
     throw redirect(303, `/org/${params.org}/projects/${params.slug}/code-report/services`);
+  },
+
+  /** Detaches the repository from the service; optionally deletes the service as well. */
+  removeRepository: async ({ request, params, locals }) => {
+    const project = await projectService.getProjectBySlug(params.slug);
+    if (!(await canManageProjectRepositories(locals, project, 'delete'))) {
+      return fail(403, { repositoryError: 'forbidden' });
+    }
+    const formData = await request.formData();
+    const deleteService = formData.get('deleteService') === 'on';
+
+    try {
+      const service = await codeReportService.getByProjectAndSlug(project.id, params.serviceSlug);
+      const repository = await gitRepositoryService.findByService(service.id);
+      if (!repository) return fail(404, { repositoryError: 'not_found' });
+      await repositoryAssignmentService.unassign({
+        projectId: project.id,
+        repositoryId: repository.id,
+        deleteService,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Service not found') {
+        return fail(404, { repositoryError: 'service_not_found' });
+      }
+      return fail(400, { repositoryError: repositoryErrorCode(err) });
+    }
+
+    if (deleteService) {
+      throw redirect(303, `/org/${params.org}/projects/${params.slug}/code-report/services`);
+    }
+    return { repositoryRemoved: true };
+  },
+
+  /** Analysis on push of a service connected to a repository (ADR 0007). */
+  saveAnalysisSettings: async ({ request, params, locals }) => {
+    const project = await projectService.getProjectBySlug(params.slug);
+    const canUpdate = await cancanService.canSessionUser(
+      locals.user,
+      'project:codereport:reports:update',
+      {
+        scope: 'project',
+        projectId: project.id,
+        organizationId: project.organization?.id,
+      },
+    );
+    if (!canUpdate) return fail(403, { analysisError: 'forbidden' });
+
+    let service;
+    try {
+      service = await codeReportService.getByProjectIdAndSlug(project.id, params.serviceSlug);
+    } catch {
+      return fail(404, { analysisError: 'not_found' });
+    }
+    if (!service.source) return fail(400, { analysisError: 'not_connected' });
+
+    const form = await request.formData();
+    const custom = form.get('branchesMode') === 'custom';
+    const branches = readBranchPatterns(form);
+    const tools = form.getAll('tools').map(String);
+    try {
+      await analysisSettingsService.updateServiceSettings(service.id, {
+        autoAnalyze: form.get('autoAnalyze') === 'on',
+        branches: custom ? branches : null,
+        tools,
+      });
+    } catch (cause) {
+      const { code, fields } = analysisFieldErrors(cause);
+      return fail(code === 'not_found' ? 404 : 400, {
+        analysisError: code,
+        analysisFields: fields,
+      });
+    }
+    return { analysisSaved: true };
   },
 
   uploadAnalysis: async ({ request, params, locals }) => {
