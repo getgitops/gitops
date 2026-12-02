@@ -79,4 +79,5 @@ export const variables = defineEnvVars({
   ANALYSIS_WORKERS_ENABLED: optional,
   ANALYSIS_INITIAL_SYNC_CONCURRENCY: optional,
   ANALYSIS_QUEUE_MAX: optional,
+  ANALYSIS_WORKER_TOKEN: optional,
 });

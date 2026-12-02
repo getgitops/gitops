@@ -30,7 +30,14 @@ export type AssignInput = {
 };
 
 export type AssignResult = {
-  created: { repositoryId: string; serviceId: string; slug: string; slugAdjusted: boolean }[];
+  created: {
+    repositoryId: string;
+    serviceId: string;
+    slug: string;
+    slugAdjusted: boolean;
+    /** the initial analysis was queued (false: workers off, automatic analysis off, queue full…) */
+    analysisQueued: boolean;
+  }[];
   failed: { repositoryId: string; code: string }[];
 };
 
@@ -47,7 +54,9 @@ export class RepositoryAssignmentService {
     private readonly services: ServiceGateway,
     private readonly projects: ProjectGateway,
     /** called after each successful assignment; `index.ts` queues the initial analysis */
-    private readonly onAssigned: (assignment: RepositoryAssignment) => void | Promise<void> = () => {},
+    private readonly onAssigned: (
+      assignment: RepositoryAssignment,
+    ) => void | boolean | Promise<void | boolean> = () => {},
     /** the organization's default tools, copied into each service created from a repository */
     private readonly defaultTools?: (organizationId: string) => Promise<string[]>,
   ) {}
@@ -119,8 +128,8 @@ export class RepositoryAssignmentService {
         const done = input.serviceId
           ? await this.link(project, repositoryId, input.serviceId)
           : await this.create(project, repositoryId);
-        result.created.push({ repositoryId, ...done.service });
-        await this.notify(done.repository, project, done.service.serviceId);
+        const analysisQueued = await this.notify(done.repository, project, done.service.serviceId);
+        result.created.push({ repositoryId, ...done.service, analysisQueued });
       } catch (error) {
         if (error instanceof GitRepositoryError) {
           result.failed.push({ repositoryId, code: error.code });
@@ -205,9 +214,14 @@ export class RepositoryAssignmentService {
     });
   }
 
-  private async notify(repository: GitRepositoryRow, project: ProjectRef, serviceId: string) {
+  /** `true` when the initial analysis was queued. */
+  private async notify(
+    repository: GitRepositoryRow,
+    project: ProjectRef,
+    serviceId: string,
+  ): Promise<boolean> {
     try {
-      await this.onAssigned({
+      const queued = await this.onAssigned({
         organizationId: repository.organizationId,
         projectId: project.id,
         serviceId,
@@ -216,8 +230,10 @@ export class RepositoryAssignmentService {
         provider: repository.provider,
         defaultBranch: repository.defaultBranch,
       });
+      return queued === true;
     } catch (error) {
       log.error({ err: error, repositoryId: repository.id }, '[git-repositories] onAssigned failed');
+      return false;
     }
   }
 

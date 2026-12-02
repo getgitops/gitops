@@ -12,6 +12,7 @@ type Row = {
   error: string | null;
   trigger: string;
   gitInfo: Record<string, unknown>;
+  result?: unknown;
 };
 
 /** Behaves like the code-report side: `failMany` only touches open rows. */
@@ -48,6 +49,14 @@ class FakeRecords implements AnalysisRecordsGateway {
   }
   async deleteMany(ids: string[]) {
     for (const id of ids) this.rows.delete(id);
+  }
+  async saveResult(analysisId: string, input: { result: unknown; commit?: string }) {
+    const row = this.rows.get(analysisId)!;
+    if (row.status !== 'queued' && row.status !== 'in_progress') throw new Error('Analysis is not open');
+    Object.assign(row, { status: 'completed', result: input.result });
+  }
+  async setCommit(ids: string[], commit: string) {
+    for (const id of ids) this.rows.get(id)!.gitInfo.commit = commit;
   }
   async failInterrupted() {
     return this.interrupted;

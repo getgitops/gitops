@@ -1251,6 +1251,16 @@
         "forbidden": "No tienes permiso para hacer esto.",
         "no_selection": "Selecciona al menos un repositorio.",
         "actionFailed": "No se pudo completar la acción."
+      },
+      "disconnectedHelp": "El repositorio ya no es accesible desde la conexión (se ha desinstalado o se ha borrado). El servicio conserva sus análisis.",
+      "lastTrigger": "Último análisis",
+      "summary": {
+        "created": "Servicios creados: {count}.",
+        "queued": "Análisis iniciales en cola: {count}.",
+        "notQueued": "Servicios sin análisis inicial: {count}. El análisis automático está desactivado o la cola está llena; puedes lanzarlo con «Analizar ahora».",
+        "failed": "Repositorios que no se han podido añadir: {count}",
+        "addMore": "Añadir más",
+        "close": "Cerrar"
       }
     },
     "analysis": {
@@ -1274,6 +1284,60 @@
       "analyzeFailed": "No se pudo lanzar el análisis.",
       "workersDisabled": "Análisis automático desactivado",
       "workersDisabledHelp": "El administrador de GitOps ha desactivado los workers de análisis (ANALYSIS_WORKERS_ENABLED). Los push y los análisis manuales no se ponen en cola."
+    },
+    "runs": {
+      "title": "Historial de análisis",
+      "description": "Cada fila es una ejecución: las herramientas que se lanzaron juntas para el mismo commit.",
+      "empty": "Este servicio todavía no tiene análisis.",
+      "status": "Estado",
+      "branch": "Rama",
+      "commit": "Commit",
+      "trigger": "Origen",
+      "date": "Fecha",
+      "partial": "Algunas herramientas sí terminaron",
+      "more": "Mostrar más",
+      "statuses": {
+        "queued": "En cola",
+        "in_progress": "En curso",
+        "completed": "Completado",
+        "failed": "Fallido"
+      },
+      "triggers": {
+        "push": "Push",
+        "manual": "Manual",
+        "initial_sync": "Inicial",
+        "ci": "CI",
+        "unknown": "Otro"
+      },
+      "errors": {
+        "interrupted": "GitOps se reinició mientras se analizaba. Vuelve a lanzarlo.",
+        "repo_too_large": "El repositorio es demasiado grande para analizarlo.",
+        "lease_expired": "El worker dejó de responder y el análisis se canceló.",
+        "ref_not_found": "No se encontró la rama o el commit en el repositorio.",
+        "job_timeout": "El análisis tardó demasiado y se canceló.",
+        "no_result": "El análisis terminó sin devolver resultados.",
+        "dropped": "Se descartó porque la cola estaba llena.",
+        "superseded": "Lo sustituyó un análisis más reciente.",
+        "repository_unavailable": "GitOps ya no tiene acceso al repositorio.",
+        "worker_shutdown": "El worker se detuvo mientras analizaba.",
+        "clone_failed": "No se pudo clonar el repositorio.",
+        "checkout_failed": "No se pudo descargar el commit.",
+        "tool_failed": "Una herramienta de análisis falló.",
+        "validation_failed": "El resultado del análisis no es válido.",
+        "provider_error": "El proveedor de Git devolvió un error.",
+        "provider_refused": "El proveedor de Git rechazó el acceso.",
+        "provider_unavailable": "El proveedor de Git no está disponible.",
+        "rate_limited": "El proveedor de Git limitó las peticiones.",
+        "network_error": "Error de red al hablar con el proveedor de Git.",
+        "unknown": "El análisis falló."
+      }
+    },
+    "onboarding": {
+      "githubHelp": "Conecta tu cuenta de GitHub y elige los repositorios: GitOps crea un servicio por cada uno y lanza su primer análisis.",
+      "connectGithub": "Conectar GitHub",
+      "addRepositories": "Añadir repositorios",
+      "alternative": "¿Prefieres no dar acceso al repositorio?",
+      "useCli": "Usar el CLI / GitHub Action"
     }
   },
   "orgSettings": {

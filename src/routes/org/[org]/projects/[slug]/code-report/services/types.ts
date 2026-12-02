@@ -14,4 +14,9 @@ export type ServiceRepository = {
   fullName: string;
   htmlUrl: string;
   disconnected: boolean;
+  provider?: string;
+  connectionName?: string | null;
+  defaultBranch?: string;
+  /** trigger of the newest analysis (push, manual, initial_sync, ci) */
+  lastTrigger?: string | null;
 };

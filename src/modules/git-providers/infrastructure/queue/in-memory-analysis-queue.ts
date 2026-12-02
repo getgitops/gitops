@@ -116,6 +116,12 @@ export class InMemoryAnalysisQueue implements AnalysisQueue {
     return this.claimed(next);
   }
 
+  async getOwned(jobId: string, workerId: string) {
+    this.reap();
+    const entry = this.ownedBy(jobId, workerId);
+    return entry ? this.claimed(entry) : null;
+  }
+
   async heartbeat(jobId: string, workerId: string) {
     this.reap();
     const entry = this.ownedBy(jobId, workerId);

@@ -50,7 +50,7 @@ describe('analysis triggers', () => {
   });
 
   it('an assigned repository gets an initial_sync of its default branch, HEAD resolved by the worker', async () => {
-    const enqueue = vi.fn();
+    const enqueue = vi.fn(async () => ({ queued: true as const, jobId: 'j', coalesced: false }));
     const settings = {
       effectiveForService: vi.fn(async () => ({
         autoAnalyze: true,
@@ -59,11 +59,12 @@ describe('analysis triggers', () => {
         branchesSource: 'organization' as const,
       })),
     };
-    await repositoryAssignedHandler(
+    const queued = await repositoryAssignedHandler(
       { enqueue },
       { find: async () => service },
       settings,
     )(assignment);
+    expect(queued).toBe(true);
     expect(enqueue).toHaveBeenCalledWith({
       organizationId: 'org-1',
       projectId: 'project-1',
@@ -88,8 +89,27 @@ describe('analysis triggers', () => {
         branchesSource: 'organization' as const,
       }),
     };
-    await repositoryAssignedHandler({ enqueue }, { find: async () => service }, off)(assignment);
-    await repositoryAssignedHandler({ enqueue }, { find: async () => null }, off)(assignment);
+    expect(
+      await repositoryAssignedHandler({ enqueue }, { find: async () => service }, off)(assignment),
+    ).toBe(false);
+    expect(
+      await repositoryAssignedHandler({ enqueue }, { find: async () => null }, off)(assignment),
+    ).toBe(false);
     expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it('reports false when the queue did not take the initial analysis', async () => {
+    const enqueue = vi.fn(async () => ({ queued: false as const, reason: 'disabled' as const }));
+    const on = {
+      effectiveForService: async () => ({
+        autoAnalyze: true,
+        branches: [],
+        tools: ['trivy'] as 'trivy'[],
+        branchesSource: 'organization' as const,
+      }),
+    };
+    expect(
+      await repositoryAssignedHandler({ enqueue }, { find: async () => service }, on)(assignment),
+    ).toBe(false);
   });
 });

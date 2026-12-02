@@ -88,6 +88,8 @@ export interface AnalysisQueue {
   enqueue(input: EnqueueJobInput): Promise<EnqueueResult>;
   /** The next eligible job for this worker, or `null`. */
   claim(workerId: string, leaseSeconds: number): Promise<ClaimedAnalysisJob | null>;
+  /** The running job if this worker holds its lease, else `null` (nothing changes). */
+  getOwned(jobId: string, workerId: string): Promise<ClaimedAnalysisJob | null>;
   /** Extends the lease; `null` when the job is not (any more) this worker's. */
   heartbeat(jobId: string, workerId: string): Promise<{ leaseExpiresAt: string } | null>;
   /** The job, or `null` when it is not this worker's. */

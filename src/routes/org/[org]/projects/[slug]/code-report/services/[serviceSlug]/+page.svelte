@@ -1,11 +1,14 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { createPageStore } from '#lib/page-store';
-  import { ArrowLeft, Boxes, GitBranch, History, Trash2, Unlink } from '@lucide/svelte';
+  import { ArrowLeft, Boxes, History, Trash2, Unlink } from '@lucide/svelte';
   import { invalidateAll } from '$app/navigation';
   import AskAgentButton from '#lib/components/mcp/AskAgentButton.svelte';
   import { updateVulnerablePrompt } from '#lib/mcp/prompts';
   import AnalysisCard from './AnalysisCard.svelte';
+  import AnalysisRuns from './AnalysisRuns.svelte';
+  import ServiceSourceBadge from '#lib/components/code-report/ServiceSourceBadge.svelte';
+  import { DEFAULT_RUNS_LIMIT, type AnalysisRun } from '#lib/code-report/analysis-runs';
   import CodeReportVisualization from '#lib/components/CodeReportVisualization.svelte';
   import ServiceMonitors from '#lib/components/monitoring/ServiceMonitors.svelte';
   import type { MonitorRowData } from '#lib/components/monitoring/types';
@@ -51,7 +54,14 @@
         fullName: string;
         htmlUrl: string;
         disconnected: boolean;
+        provider?: string;
+        connectionName?: string | null;
+        defaultBranch?: string;
+        lastTrigger?: string | null;
       } | null;
+      runs: AnalysisRun[];
+      runsLimit: number;
+      hasMoreRuns: boolean;
       canRemoveRepository: boolean;
       monitoring: { base: string; canCreate: boolean; monitors: MonitorRowData[] } | null;
     };
@@ -118,18 +128,7 @@
         </div>
         {#if data.repository}
           <div class="mt-2 flex flex-wrap items-center gap-2">
-            <a
-              href={data.repository.htmlUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="k-badge gap-1 hover:text-white"
-              data-testid="service-repository"
-            >
-              <GitBranch class="h-3 w-3" /><span class="font-mono">{data.repository.fullName}</span>
-            </a>
-            {#if data.repository.disconnected}
-              <span class="k-badge k-badge-warn">{$_('codeReport.repositories.disconnected')}</span>
-            {/if}
+            <ServiceSourceBadge repository={data.repository} />
             {#if data.canRemoveRepository}
               <button
                 type="button"
@@ -180,6 +179,14 @@
       {/if}
     {/snippet}
   </CodeReportVisualization>
+
+  <AnalysisRuns
+    runs={data.runs}
+    hasMore={data.hasMoreRuns}
+    limit={data.runsLimit}
+    step={DEFAULT_RUNS_LIMIT}
+    historyBase="{codeReportBase}/history"
+  />
 
   {#if data.analysis}
     <AnalysisCard
