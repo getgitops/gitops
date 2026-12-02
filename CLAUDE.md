@@ -208,7 +208,7 @@ the origin of the requests the dev server receives instead (`rememberDevOrigin()
 `hooks.server.ts`), so they work on port 5173 whatever `ORIGIN` says.
 
 Git providers (ADR 0007): `$modules/git-providers` holds the GitHub App integration, the
-repository catalog and its assignment to projects (no analysis yet, that is #158): `readGithubAppConfig()` (`GITHUB_APP_*`; a missing or invalid value disables it and logs
+repository catalog, its assignment to projects and the analysis queue: `readGithubAppConfig()` (`GITHUB_APP_*`; a missing or invalid value disables it and logs
 the reason once, never the secrets), the neutral `GitProvider` interface (installation, repository
 listing, clone credentials scoped to one repository, `userCanAccessInstallation`) with
 `GitProviderError` short codes, `GithubProvider` (App JWT and installation tokens cached in memory,
@@ -315,6 +315,29 @@ and `organization:integrations:update` to sync. **Extension point for #158:**
 `RepositoryAssignmentService` takes `onAssigned(assignment)` in its constructor (wired to
 `onRepositoryAssigned` in `index.ts`, which only logs); the analysis queue enqueues the initial
 analysis there.
+
+Analysis queue and workers (#158, #159): `AnalysisQueue` (domain port) has `InMemoryAnalysisQueue`
+(infrastructure/queue, one per process on `globalThis`; jobs hold ids and refs, never tokens), shaped so a Redis
+queue can replace it. `AnalysisJobService` (`analysisJobService`) is the only writer: `enqueue` creates one `queued`
+analysis per tool and coalesces one pending job per service and branch (a newer push replaces its SHA); `claim`
+hands out `manual` > `push` > `initial_sync` (FIFO inside each), moves analyses to `in_progress` and limits initial
+analyses per organization; lease and heartbeat expire jobs, `fail` retries up to 3 attempts (30 s, 2 min backoff).
+Triggers (`analysis-triggers.ts`): `push` (`PushAnalysisService` after `shouldAnalyze`), `manual` ("Analizar
+ahora", `ManualAnalysisService`) and `initial_sync` (`onRepositoryAssigned`); the CLI and the GitHub Action stay
+`ci`. The queue is lost on restart: startup marks analyses left `queued`/`in_progress` as `failed` with
+`interrupted`, so **GitOps runs a single replica**. Internal worker API: `POST /api/internal/analysis-jobs/claim`
+and `/{id}/{heartbeat,token,result,complete,fail}`, authenticated only by `ANALYSIS_WORKER_TOKEN` (constant-time,
+503 `workers_not_configured` without it, refused outside that prefix), actor `worker:<X-Worker-Id>`, 409
+`lease_lost`; `token` returns an installation token scoped to the job's repository; contract in
+`docs/analysis-workers.md`. Workers live in the separate repo `getgitops/gitops-worker` (image
+`ghcr.io/getgitops/gitops-worker`, no GitDB access; scanning logic shared via `@getgitops/scanner`).
+Variables: `GITHUB_APP_*`, `GITHUB_API_URL`/`GITHUB_WEB_URL`, `ANALYSIS_WORKER_TOKEN`, `ANALYSIS_WORKERS_ENABLED`
+(false: nothing queued, UI says so), `ANALYSIS_INITIAL_SYNC_CONCURRENCY` (2), `ANALYSIS_QUEUE_MAX` (1000) and
+`BODY_SIZE_LIMIT` (25 MB in the image; bigger results get 413). Domain events (#162): `git_provider.connection.{created,
+suspended,removed,sync_failed}` and `git_provider.repository.{assigned,unassigned,disconnected}` (payloads with ids and
+names only, no tokens or installation ids; `provider-events.ts`), plus `trigger` and `interrupted` handling in
+`code_report.analysis.failed`; all are in the event catalog and usable as alert conditions. User docs live in
+gitops-web (`/docs/github`, `/docs/analysis-workers`).
 
 ## State IaC
 
