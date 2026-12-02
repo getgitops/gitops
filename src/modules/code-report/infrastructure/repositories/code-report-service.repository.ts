@@ -1,6 +1,7 @@
 import { Repository } from '#lib/server/infra/repository';
 import {
   CodeReportServiceDomain,
+  type CodeReportServiceAnalysisSettings,
   type CodeReportServiceSource,
 } from '../../domain/code-report-service.domain';
 import { CodeReportServiceEntity } from '#lib/database/schemas';
@@ -92,6 +93,7 @@ export class CodeReportServiceRepository extends Repository {
       tags?: string[];
       tools?: string[];
       source?: CodeReportServiceSource | null;
+      analysisSettings?: CodeReportServiceAnalysisSettings | null;
     },
   ): Promise<void> {
     await this.db

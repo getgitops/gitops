@@ -46,6 +46,8 @@ export class RepositoryAssignmentService {
     private readonly projects: ProjectGateway,
     /** called after each successful assignment; no-op until the analysis queue exists (#158) */
     private readonly onAssigned: (assignment: RepositoryAssignment) => void | Promise<void> = () => {},
+    /** the organization's default tools, copied into each service created from a repository */
+    private readonly defaultTools?: (organizationId: string) => Promise<string[]>,
   ) {}
 
   /** `available`, non-archived repositories of the active connections of the project's organization. */
@@ -154,6 +156,7 @@ export class RepositoryAssignmentService {
       slug = `${base}-${attempt}`;
     }
 
+    const tools = await this.defaultTools?.(repository.organizationId);
     const service = await this.services.create({
       projectId: project.id,
       name: repository.name,
@@ -164,6 +167,7 @@ export class RepositoryAssignmentService {
         connectionId: repository.connectionId,
         repositoryId: repository.id,
       },
+      tools,
     });
     await this.markAssigned(repository, project, service.id);
     return {

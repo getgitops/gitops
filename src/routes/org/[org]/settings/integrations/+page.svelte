@@ -19,13 +19,22 @@
   import { Field, Modal, Tabs, toast, type TabItem } from '#lib/components/ui';
   import { _, locale } from '#lib/i18n';
   import AddConnectionModal from './AddConnectionModal.svelte';
+  import AnalysisDefaultsForm from './AnalysisDefaultsForm.svelte';
   import RenameConnectionModal from './RenameConnectionModal.svelte';
   import type { CatalogEntry, ConnectionView } from './types';
 
   type Props = {
+    form?: {
+      analysisError?: string;
+      analysisFields?: Record<string, string>;
+      branches?: string[];
+      tools?: string[];
+    } | null;
     data: {
       orgSlug: string;
-      tab: 'connections' | 'repositories';
+      tab: 'connections' | 'repositories' | 'analysis';
+      analysis: { branches: string[]; tools: string[] } | null;
+      analysisTools: string[];
       filter: { connectionId: string; q: string; status: string };
       catalog: CatalogEntry[];
       connections: ConnectionView[];
@@ -36,7 +45,7 @@
       outcome: { connected: string | null; error: string | null };
     };
   };
-  let { data }: Props = $props();
+  let { data, form }: Props = $props();
 
   let syncing = $state<string | null>(null);
 
@@ -54,6 +63,11 @@
       label: $_('integrations.tabs.repositories'),
       count: data.connections.reduce((total, connection) => total + connection.repositoryCount, 0),
       href: `${page.url.pathname}?tab=repositories`,
+    },
+    {
+      value: 'analysis',
+      label: $_('integrations.tabs.analysis'),
+      href: `${page.url.pathname}?tab=analysis`,
     },
   ]);
 
@@ -355,7 +369,14 @@
     </noscript>
   {/if}
 
-  {#if data.tab === 'repositories'}
+  {#if data.tab === 'analysis' && data.analysis}
+    <AnalysisDefaultsForm
+      defaults={data.analysis}
+      tools={data.analysisTools}
+      canUpdate={data.canUpdate}
+      {form}
+    />
+  {:else if data.tab === 'repositories'}
     <form method="GET" class="flex flex-wrap items-center gap-3" data-testid="catalog-filters">
       <input type="hidden" name="tab" value="repositories" />
       <label class="relative w-full sm:w-80">

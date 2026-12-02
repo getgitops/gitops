@@ -1252,6 +1252,20 @@
         "no_selection": "Selecciona al menos un repositorio.",
         "actionFailed": "No se pudo completar la acción."
       }
+    },
+    "analysis": {
+      "title": "Análisis automático",
+      "description": "Qué se analiza cuando haces push al repositorio de este servicio.",
+      "saved": "Ajustes del servicio guardados.",
+      "autoAnalyze": "Analizar en cada push",
+      "autoAnalyzeHelp": "Si lo desactivas, el servicio solo se analiza cuando lo lances tú.",
+      "inherit": "Heredar de la organización",
+      "custom": "Personalizar",
+      "customBranches": "Ramas de este servicio",
+      "effective": "Se analizarán los push a: {branches}.",
+      "effectiveDefault": "Se analizará la rama por defecto del repositorio ({branch}).",
+      "effectiveOff": "No se analizará ningún push.",
+      "organizationLink": "Cambiar los valores de la organización"
     }
   },
   "orgSettings": {
@@ -2968,7 +2982,8 @@
     "tabs": {
       "label": "Secciones de integraciones",
       "connections": "Conexiones",
-      "repositories": "Repositorios"
+      "repositories": "Repositorios",
+      "analysis": "Análisis"
     },
     "sync": {
       "action": "Sincronizar",
@@ -2999,6 +3014,37 @@
         "available": "Disponible",
         "assigned": "Asignado",
         "disconnected": "Desconectado"
+      }
+    },
+    "analysis": {
+      "title": "Análisis automático",
+      "description": "Valores por defecto para los servicios creados desde un repositorio. Cada servicio puede cambiarlos en sus ajustes.",
+      "branches": "Ramas por defecto",
+      "branchesHelp": "Vacío = rama por defecto de cada repo. Admite `release/*` (un nivel) y `feat/**` (varios niveles).",
+      "branchesPlaceholder": "main, release/*",
+      "branchesInvalid": "Un patrón no puede llevar espacios ni caracteres como ? [ ] { } ! : ~ ^ \\",
+      "tools": "Herramientas",
+      "toolsHelp": "Se copian a cada servicio nuevo; después cada servicio usa las suyas.",
+      "toolNames": {
+        "trivy": "Trivy",
+        "syft": "Syft (SBOM)",
+        "gitleaks": "Gitleaks"
+      },
+      "toolHelp": {
+        "trivy": "Vulnerabilidades y licencias de dependencias.",
+        "syft": "Inventario de dependencias y SBOM.",
+        "gitleaks": "Secretos expuestos en el repositorio."
+      },
+      "saved": "Ajustes de análisis guardados.",
+      "readOnly": "Solo lectura: necesitas permiso para modificar integraciones.",
+      "errors": {
+        "invalid": "Revisa los campos marcados.",
+        "branches_too_many": "Máximo 20 patrones de rama.",
+        "branch_empty": "Hay un patrón de rama vacío.",
+        "branch_too_long": "Cada patrón admite hasta 100 caracteres.",
+        "branch_invalid": "Un patrón de rama no es válido: sin espacios ni caracteres especiales.",
+        "tools_invalid": "Hay una herramienta no soportada.",
+        "tools_empty": "Elige al menos una herramienta."
       }
     }
   },

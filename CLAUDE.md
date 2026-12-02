@@ -261,6 +261,24 @@ calls `completeConnect` and redirects to the page above; without a valid state (
 github.com) it explains that the connection starts from GitOps. It never logs `code` or `state`.
 A signed-out user is sent to login and comes back to it with its full query (`return-to.ts`).
 
+Analysis settings (#156): organization defaults live in `GitProviderSettingsEntity`
+(`git_provider_settings`, one row per organization kept by `AnalysisSettingsService`; no row = defaults
+`branches: []` and tools trivy/syft/gitleaks, nothing is written on read). A service created from a repository
+(`assignToProject`) gets the organization's default `tools` copied into its own `tools` column; from then on the
+service decides (`updateServiceSettings` writes that column). `CodeReportServiceEntity.analysisSettings`
+(`{ autoAnalyze, branches | null }`, null = inherit; `autoAnalyze` is on without an override) holds the rest.
+`domain/analysis-settings.ts` has the validation (max 20 patterns of 1-100 chars, no whitespace or `? [ ] { } ! : ~ ^ \`;
+`*` stays inside a path segment, `**` crosses `/`, via `minimatch` without braces/extglobs/negation; tools in
+`ANALYSIS_TOOLS`, a stored `sbom` counts as `syft`), `resolveAnalysisSettings` and the pure
+`shouldAnalyze(push, repository, effective)` -> `{ analyze, reason }` (`ok`, `auto_disabled`, `branch_not_matched`,
+`archived`, `not_assigned`, `disconnected`; no patterns = the push payload's current default branch). The `push`
+webhook handler (`PushAnalysisService`) finds the repository by `(connectionId, externalId)`, evaluates and logs the
+decision (never commit messages) and calls `onPushAccepted` in `index.ts`, a no-op where #158 enqueues. Permissions:
+organization defaults use `organization:integrations:read|update` (tab "Análisis" of `/settings/integrations`,
+`?/saveAnalysisDefaults`); a service's card "Análisis automático" (only with `source`) uses
+`project:codereport:reports:update` (`?/saveAnalysisSettings`). Branch patterns go through `BranchPatternsField`:
+a `TagInput` with hidden inputs once hydrated, a comma separated text input (`branchesText`) before that and without JS.
+
 Repository catalog and assignment (#155): `GitRepositoryEntity` (`git_repositories`, unique
 `(connectionId, externalId)` kept by the service; `externalId` is the provider's id, never the name)
 has `status` `available` | `assigned` | `disconnected`, plus `projectId` / `serviceId` once assigned.

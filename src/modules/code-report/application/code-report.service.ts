@@ -5,6 +5,7 @@ import { DEFAULT_RISK_WEIGHTS, type RiskWeights } from '../domain/risk-weights.d
 import { createLogger } from '#lib/server/logger';
 import {
   normalizeServiceSlug,
+  type CodeReportServiceAnalysisSettings,
   type CodeReportServiceSource,
 } from '../domain/code-report-service.domain';
 import { resolveProjectScope, type CodeReportEventPublisher } from './code-report-events';
@@ -94,6 +95,8 @@ export class CodeReportService {
     description?: string;
     tags?: string[];
     source?: CodeReportServiceSource | null;
+    /** tools of the service; defaults to trivy, gitleaks and sbom */
+    tools?: string[];
   }) {
     const projectRef = input.project?.trim();
     if (!projectRef && !input.projectId) {
@@ -132,7 +135,7 @@ export class CodeReportService {
       name,
       description: input.description?.trim() || undefined,
       tags: this.normalizeTags(input.tags),
-      tools: ['trivy', 'gitleaks', 'sbom'],
+      tools: input.tools?.length ? input.tools : ['trivy', 'gitleaks', 'sbom'],
       source: input.source ?? null,
     });
 
@@ -157,6 +160,19 @@ export class CodeReportService {
       throw new Error('Service not found');
     }
     await this.repository.update(id, { source });
+    return this.getById(id);
+  }
+
+  /** Analysis-on-push settings and tools of a service (ADR 0007); validated by the caller. */
+  async setAnalysisSettings(
+    id: string,
+    input: { analysisSettings: CodeReportServiceAnalysisSettings | null; tools: string[] },
+  ) {
+    const service = await this.repository.findById(id);
+    if (!service) {
+      throw new Error('Service not found');
+    }
+    await this.repository.update(id, input);
     return this.getById(id);
   }
 

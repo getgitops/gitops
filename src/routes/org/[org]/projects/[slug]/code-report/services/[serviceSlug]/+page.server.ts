@@ -2,7 +2,13 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { codeReportService, codeReportAnalysisService } from '#modules/code-report';
 import { projectService } from '#modules/projects';
 import { cancanService } from '#modules/auth';
-import { gitRepositoryService, repositoryAssignmentService } from '#modules/git-providers';
+import {
+  ANALYSIS_TOOLS,
+  analysisSettingsService,
+  gitRepositoryService,
+  repositoryAssignmentService,
+} from '#modules/git-providers';
+import { analysisFieldErrors, readBranchPatterns } from '#lib/server/analysis-settings';
 import { canManageProjectRepositories, repositoryErrorCode } from '#lib/server/git-connections';
 import { loadServiceMonitors } from '#lib/server/monitoring/service-monitors';
 
@@ -26,13 +32,18 @@ export async function load({ parent, params, locals }) {
     throw error(403, 'Forbidden');
   }
 
-  const [canCreate, canDelete] = await Promise.all([
+  const [canCreate, canDelete, canUpdate] = await Promise.all([
     cancanService.canSessionUser(locals.user, 'project:codereport:reports:create', {
       scope: 'project',
       projectId: project.id,
       organizationId: project.organization?.id,
     }),
     cancanService.canSessionUser(locals.user, 'project:codereport:reports:delete', {
+      scope: 'project',
+      projectId: project.id,
+      organizationId: project.organization?.id,
+    }),
+    cancanService.canSessionUser(locals.user, 'project:codereport:reports:update', {
       scope: 'project',
       projectId: project.id,
       organizationId: project.organization?.id,
@@ -80,7 +91,30 @@ export async function load({ parent, params, locals }) {
         ])
       : [false, false];
 
+    // analysis on push only applies to services connected to a repository
+    const organizationId = project.organization?.id;
+    const analysis =
+      service.source && organizationId
+        ? await analysisSettingsService
+            .getOrganizationDefaults(organizationId)
+            .then(async (defaults) => {
+              const effective = await analysisSettingsService.effectiveForService(
+                organizationId,
+                service,
+              );
+              return {
+                effective,
+                organizationBranches: defaults.branches,
+                override: service.analysisSettings ?? null,
+                tools: [...ANALYSIS_TOOLS],
+                defaultBranch: repository?.defaultBranch ?? null,
+              };
+            })
+        : null;
+
     return {
+      analysis,
+      canUpdate,
       repository:
         repository && canReadRepository
           ? {
@@ -166,6 +200,48 @@ export const actions = {
       throw redirect(303, `/org/${params.org}/projects/${params.slug}/code-report/services`);
     }
     return { repositoryRemoved: true };
+  },
+
+  /** Analysis on push of a service connected to a repository (ADR 0007). */
+  saveAnalysisSettings: async ({ request, params, locals }) => {
+    const project = await projectService.getProjectBySlug(params.slug);
+    const canUpdate = await cancanService.canSessionUser(
+      locals.user,
+      'project:codereport:reports:update',
+      {
+        scope: 'project',
+        projectId: project.id,
+        organizationId: project.organization?.id,
+      },
+    );
+    if (!canUpdate) return fail(403, { analysisError: 'forbidden' });
+
+    let service;
+    try {
+      service = await codeReportService.getByProjectIdAndSlug(project.id, params.serviceSlug);
+    } catch {
+      return fail(404, { analysisError: 'not_found' });
+    }
+    if (!service.source) return fail(400, { analysisError: 'not_connected' });
+
+    const form = await request.formData();
+    const custom = form.get('branchesMode') === 'custom';
+    const branches = readBranchPatterns(form);
+    const tools = form.getAll('tools').map(String);
+    try {
+      await analysisSettingsService.updateServiceSettings(service.id, {
+        autoAnalyze: form.get('autoAnalyze') === 'on',
+        branches: custom ? branches : null,
+        tools,
+      });
+    } catch (cause) {
+      const { code, fields } = analysisFieldErrors(cause);
+      return fail(code === 'not_found' ? 404 : 400, {
+        analysisError: code,
+        analysisFields: fields,
+      });
+    }
+    return { analysisSaved: true };
   },
 
   uploadAnalysis: async ({ request, params, locals }) => {
