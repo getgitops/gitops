@@ -4,6 +4,7 @@ import {
   GitConnectionService,
   type GitProviderGateway,
 } from './application/git-connection.service';
+import { GitWebhookService, loggingEventHandlers } from './application/git-webhook.service';
 import { GitConnectionRepository } from './infrastructure/repositories/git-connection.repository';
 import { installationManageUrl, type GitConnectionRow } from './domain/git-connection.domain';
 import { GithubProvider } from './infrastructure/github/github-provider';
@@ -19,6 +20,10 @@ export {
   type CompleteConnectInput,
   type GitProviderGateway,
 } from './application/git-connection.service';
+export * from './domain/git-events';
+export { GitWebhookService, type GitEventHandlers } from './application/git-webhook.service';
+export { processWebhookDeliveries, WebhookDeliveries } from './application/webhook-deliveries';
+export { parseGithubEvent, verifyGithubSignature } from './infrastructure/github/github-webhook';
 export { readGithubAppConfig } from './infrastructure/config/github-app.config';
 
 let github: { fingerprint: string; provider: GithubProvider } | null = null;
@@ -59,6 +64,12 @@ export const gitConnectionService = new GitConnectionService(
   new GitConnectionRepository(),
   gateway,
   { secret: () => passwordService.ensureEncryptionKey() },
+);
+
+/** Webhook events: log only until the repository catalog (#155) and the analysis queue (#158) plug in. */
+export const gitWebhookService = new GitWebhookService(
+  new GitConnectionRepository(),
+  loggingEventHandlers,
 );
 
 /** Link to manage the installation of a connection on its provider; null when not configured. */

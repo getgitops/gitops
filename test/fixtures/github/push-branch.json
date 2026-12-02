@@ -1,0 +1,25 @@
+{
+  "ref": "refs/heads/main",
+  "before": "1111111111111111111111111111111111111111",
+  "after": "2222222222222222222222222222222222222222",
+  "created": false,
+  "deleted": false,
+  "forced": false,
+  "compare": "https://github.com/acme/web/compare/aaaa...bbbb",
+  "commits": [],
+  "head_commit": { "id": "2222222222222222222222222222222222222222", "message": "Fix the build\n\nLonger description of the change.", "timestamp": "2026-11-20T10:15:30+01:00", "author": { "name": "Octo User", "username": "octo-user" } },
+  "pusher": { "name": "octo-user", "email": "octo-user@users.noreply.github.com" },
+  "repository": {
+    "id": 2002,
+    "node_id": "R_kgDOAAAH0g",
+    "name": "web",
+    "full_name": "acme/web",
+    "private": false,
+    "archived": false,
+    "default_branch": "main",
+    "owner": { "login": "acme", "id": 501, "type": "Organization" },
+    "html_url": "https://github.com/acme/web"
+  },
+  "installation": { "id": 1001, "account": { "login": "acme", "id": 501, "type": "Organization" }, "repository_selection": "selected", "app_id": 9001, "target_type": "Organization" },
+  "sender": { "login": "octo-user", "id": 777, "type": "User" }
+}

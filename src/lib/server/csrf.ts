@@ -27,6 +27,9 @@ export const CSRF_EXEMPT_PATHS = new Set([
   '/api/slack/commands',
   '/api/slack/interactions',
   '/api/google-chat/events',
+  // GitHub's webhooks: HMAC signature (`X-Hub-Signature-256`); GitHub sends no Origin and can be
+  // set to `application/x-www-form-urlencoded`, which the form check would refuse
+  '/api/integrations/github/webhook',
   '/oauth/register',
   '/oauth/token',
   '/oauth/revoke',

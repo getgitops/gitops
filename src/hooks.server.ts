@@ -35,6 +35,7 @@ import {
   GOOGLE_CHAT_EVENTS_PATH,
   GOOGLE_CHAT_LINK_PATH,
 } from '#modules/notifications';
+import { GITHUB_WEBHOOK_PATH } from '#modules/git-providers';
 import { rememberDevOrigin } from '#lib/server/infra/notifications';
 import { apiError } from '#lib/server/api';
 import {
@@ -194,6 +195,8 @@ const authGuard: Handle = async ({ event, resolve }) => {
     pathname === SLACK_COMMANDS_PATH ||
     pathname === SLACK_INTERACTIONS_PATH ||
     pathname === GOOGLE_CHAT_EVENTS_PATH ||
+    // GitHub's webhooks: authenticated by their HMAC signature in the handler
+    pathname === GITHUB_WEBHOOK_PATH ||
     // a channel connected from Slack: the signed link and the Slack user identify the caller
     pathname === SLACK_CONNECT_PATH ||
     pathname === SLACK_DONE_PATH ||
