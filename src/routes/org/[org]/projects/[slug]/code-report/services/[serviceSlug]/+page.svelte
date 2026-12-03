@@ -7,6 +7,8 @@
   import { updateVulnerablePrompt } from '#lib/mcp/prompts';
   import AnalysisCard from './AnalysisCard.svelte';
   import AnalyzeNowButton from './AnalyzeNowButton.svelte';
+  import LinkRepositoryCard from './LinkRepositoryCard.svelte';
+  import type { AvailableRepository } from '../types';
   import AnalysisRuns from './AnalysisRuns.svelte';
   import ServiceSourceBadge from '#lib/components/code-report/ServiceSourceBadge.svelte';
   import { DEFAULT_RUNS_LIMIT, type AnalysisRun } from '#lib/code-report/analysis-runs';
@@ -18,7 +20,9 @@
 
   let {
     data,
+    form = null,
   }: {
+    form?: { linkError?: string } | null;
     data: {
       service: {
         id: string;
@@ -49,6 +53,14 @@
         defaultBranch: string | null;
         workersEnabled: boolean;
         canReadOrganization: boolean;
+      } | null;
+      /** only for services without a repository: what the settings tab needs to link one */
+      linking: {
+        canLink: boolean;
+        repositories: AvailableRepository[];
+        connections: { id: string; name: string }[];
+        canReadIntegrations: boolean;
+        suggestedId: string | null;
       } | null;
       repository: {
         id: string;
@@ -179,7 +191,7 @@
     riskWeights={data.riskWeights}
     securityPoliciesHref={`${codeReportBase}/security-policy`}
     initialTab={data.tab}
-    settings={data.analysis ? settings : undefined}
+    settings={data.analysis || data.linking ? settings : undefined}
   >
     {#snippet aside()}
       {#if data.monitoring}
@@ -205,6 +217,13 @@
       organizationHref={data.analysis.canReadOrganization
         ? `/org/${orgSlug}/settings/integrations?tab=analysis`
         : null}
+    />
+  {:else if data.linking}
+    <LinkRepositoryCard
+      serviceName={data.service.name}
+      {orgSlug}
+      linking={data.linking}
+      error={form?.linkError ?? null}
     />
   {/if}
 {/snippet}

@@ -24,14 +24,24 @@
 
   type Summary = {
     created: { slug: string; slugAdjusted: boolean; analysisQueued: boolean }[];
+    linked: { slug: string; name: string; analysisQueued: boolean }[];
     failed: { repositoryId: string; name: string; code: string }[];
     workersEnabled: boolean;
   };
   /** what the last submit did; shown instead of the list until the user closes or adds more */
   let summary = $state<Summary | null>(null);
-  const queuedCount = $derived(summary?.created.filter((entry) => entry.analysisQueued).length ?? 0);
+  const doneCount = $derived((summary?.created.length ?? 0) + (summary?.linked.length ?? 0));
+  const queuedCount = $derived(
+    (summary?.created.filter((entry) => entry.analysisQueued).length ?? 0) +
+      (summary?.linked.filter((entry) => entry.analysisQueued).length ?? 0),
+  );
   const adjustedSlugs = $derived(
     summary?.created.filter((entry) => entry.slugAdjusted).map((entry) => entry.slug) ?? [],
+  );
+
+  /** the selected repositories that will be linked to an existing service instead of creating one */
+  const willLink = $derived(
+    repositories.filter((repository) => repository.linkTarget && selected.includes(repository.id)),
   );
 
   // every row stays in the form (hidden when filtered out), so a selection survives the filters
@@ -63,10 +73,12 @@
       if (result.type === 'success' && result.data?.repositoriesAssigned) {
         const assigned = result.data.repositoriesAssigned as {
           created: Summary['created'];
+          linked?: Summary['linked'];
           failed: { repositoryId: string; code: string }[];
         };
         summary = {
           created: assigned.created,
+          linked: assigned.linked ?? [],
           failed: assigned.failed.map((entry) => ({
             ...entry,
             name: names.get(entry.repositoryId) ?? entry.repositoryId,
@@ -94,15 +106,22 @@
 >
   {#if summary}
     <div class="space-y-3 py-2" role="status" aria-live="polite" data-testid="repositories-summary">
-      {#if summary.created.length > 0}
+      {#if doneCount > 0}
         <div class="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3">
           <CircleCheck class="mt-0.5 h-4 w-4 shrink-0 text-ok" />
           <div class="min-w-0 text-sm">
-            <p class="font-medium text-fg" data-testid="summary-created">
-              {$_('codeReport.repositories.summary.created', {
-                values: { count: summary.created.length },
-              })}
-            </p>
+            {#if summary.created.length > 0}
+              <p class="font-medium text-fg" data-testid="summary-created">
+                {$_('codeReport.repositories.summary.created', {
+                  values: { count: summary.created.length },
+                })}
+              </p>
+            {/if}
+            {#each summary.linked as entry (entry.slug)}
+              <p class="font-medium text-fg" data-testid="summary-linked">
+                {$_('codeReport.repositories.summary.linked', { values: { name: entry.name } })}
+              </p>
+            {/each}
             {#if adjustedSlugs.length > 0}
               <p class="mt-1 text-xs text-fg-muted" data-testid="summary-adjusted">
                 {$_('codeReport.repositories.slugsAdjusted', {
@@ -120,10 +139,10 @@
             <p class="font-medium text-fg">
               {$_('codeReport.repositories.summary.queued', { values: { count: queuedCount } })}
             </p>
-            {#if queuedCount < summary.created.length}
+            {#if queuedCount < doneCount}
               <p class="mt-1 text-xs text-fg-muted">
                 {$_('codeReport.repositories.summary.notQueued', {
-                  values: { count: summary.created.length - queuedCount },
+                  values: { count: doneCount - queuedCount },
                 })}
               </p>
             {/if}
@@ -231,6 +250,18 @@
                   ><Lock class="h-3 w-3" />{$_('codeReport.repositories.private')}</span
                 >
               {/if}
+              {#if repository.linkTarget}
+                <span
+                  class="k-badge k-badge-info"
+                  data-testid="link-target"
+                  title={$_('codeReport.repositories.linkTargetHelp', {
+                    values: { name: repository.linkTarget.name },
+                  })}
+                  >{$_('codeReport.repositories.linkTarget', {
+                    values: { name: repository.linkTarget.name },
+                  })}</span
+                >
+              {/if}
               <span class="font-mono text-xs text-fg-subtle">{repository.defaultBranch}</span>
             </label>
           </li>
@@ -242,6 +273,11 @@
         {/if}
       </ul>
     </form>
+    {#if willLink.length > 0}
+      <p class="mt-3 text-xs text-fg-muted" data-testid="link-preview">
+        {$_('codeReport.repositories.linkPreview', { values: { count: willLink.length } })}
+      </p>
+    {/if}
   {/if}
 
   {#snippet footer()}

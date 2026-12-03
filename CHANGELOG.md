@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.11.0 — 2026-12-03
+
+- Enlazar servicios existentes a repositorios de GitHub (#179): los servicios creados con el CLI o la
+  Action tienen la sección «Repositorio» en la pestaña «Ajustes» para enlazarlos con un repositorio
+  del catálogo (con el repositorio sugerido si el nombre coincide). Conservan slug e historial y se
+  lanza el análisis inicial.
+- «Añadir repositorios» enlaza el repositorio a un servicio del proyecto sin repositorio con el mismo
+  slug (o nombre) en lugar de crear otro con sufijo; el modal lo avisa antes de confirmar.
+- Corregido: borrar un servicio, quitar su repositorio o subir un análisis desde el detalle del
+  servicio fallaban con «Project not found».
+
 ## 1.10.0 — 2026-12-03
 
 - Descubrimiento de repositorios (épica #150, ADR 0007): conecta GitHub una vez y analiza los

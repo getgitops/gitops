@@ -1251,7 +1251,9 @@
         "invalid_request": "La petición no es válida.",
         "forbidden": "No tienes permiso para hacer esto.",
         "no_selection": "Selecciona al menos un repositorio.",
-        "actionFailed": "No se pudo completar la acción."
+        "actionFailed": "No se pudo completar la acción.",
+        "service_has_source": "Ese servicio ya está enlazado a un repositorio.",
+        "repository_unavailable": "El repositorio ya no está disponible (está asignado, desconectado o su conexión no está activa)."
       },
       "disconnectedHelp": "El repositorio ya no es accesible desde la conexión (se ha desinstalado o se ha borrado). El servicio conserva sus análisis.",
       "lastTrigger": "Último análisis",
@@ -1261,8 +1263,24 @@
         "notQueued": "Servicios sin análisis inicial: {count}. El análisis automático está desactivado o la cola está llena; puedes lanzarlo con «Analizar ahora».",
         "failed": "Repositorios que no se han podido añadir: {count}",
         "addMore": "Añadir más",
-        "close": "Cerrar"
-      }
+        "close": "Cerrar",
+        "linked": "Enlazado al servicio existente {name}."
+      },
+      "link": {
+        "title": "Repositorio",
+        "description": "Este servicio recibe sus análisis desde el CLI o la GitHub Action. Enlázalo con un repositorio de la organización para analizarlo en cada push, sin tocar el pipeline.",
+        "action": "Enlazar con un repositorio",
+        "suggested": "Sugerido",
+        "confirm": "Se enlazará «{service}» con {repository}. El nombre, el slug y los análisis anteriores se conservan.",
+        "keepsHistory": "Elige un repositorio. El nombre, el slug y los análisis anteriores del servicio se conservan.",
+        "submit": "Enlazar servicio",
+        "linking": "Enlazando…",
+        "done": "Servicio enlazado con el repositorio.",
+        "noPermission": "Para enlazar este servicio con un repositorio necesitas permiso para añadir repositorios al proyecto. Pídeselo a un admin del proyecto."
+      },
+      "linkTarget": "Se enlazará a «{name}»",
+      "linkTargetHelp": "Ya existe un servicio «{name}» sin repositorio en este proyecto: se enlazará en lugar de crear uno nuevo.",
+      "linkPreview": "Repositorios que se enlazarán a un servicio que ya existe en lugar de crear uno nuevo: {count}."
     },
     "analysis": {
       "title": "Análisis automático",

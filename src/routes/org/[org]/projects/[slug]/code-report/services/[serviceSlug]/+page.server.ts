@@ -10,6 +10,7 @@ import {
   gitRepositoryService,
   manualAnalysisService,
   repositoryAssignmentService,
+  suggestRepositoryForService,
 } from '#modules/git-providers';
 import { analysisFieldErrors, readBranchPatterns } from '#lib/server/analysis-settings';
 import {
@@ -145,8 +146,13 @@ export async function load({ parent, params, locals, url }) {
             })
         : null;
 
+    const linking = service.source
+      ? null
+      : await loadLinking({ locals, project, service, organizationId });
+
     return {
       analysis,
+      linking,
       // tab to open (kept by the settings form action so saving without JavaScript stays there)
       tab: url.searchParams.get('tab'),
       canUpdate,
@@ -184,6 +190,70 @@ export async function load({ parent, params, locals, url }) {
   }
 }
 
+type LinkingData = {
+  /** can the user connect the service to a repository (`project:codereport:repositories:create`) */
+  canLink: boolean;
+  repositories: {
+    id: string;
+    connectionId: string;
+    fullName: string;
+    private: boolean;
+    defaultBranch: string;
+  }[];
+  connections: { id: string; name: string }[];
+  canReadIntegrations: boolean;
+  /** id of the repository whose name matches the service's slug or name, if there is exactly one */
+  suggestedId: string | null;
+};
+
+/**
+ * What the settings tab of a service without `source` needs to offer "Link to a repository": the
+ * `available` repositories of the organization. Without permission only the explanation is shown.
+ */
+async function loadLinking(input: {
+  locals: App.Locals;
+  project: { id: string; organization?: { id?: string | null } | null };
+  service: { slug: string; name: string };
+  organizationId: string | undefined;
+}): Promise<LinkingData> {
+  const empty: LinkingData = {
+    canLink: false,
+    repositories: [],
+    connections: [],
+    canReadIntegrations: false,
+    suggestedId: null,
+  };
+  const { locals, project, service, organizationId } = input;
+  if (!organizationId || !(await canManageProjectRepositories(locals, project, 'create'))) {
+    return empty;
+  }
+  const [available, connections, canReadIntegrations] = await Promise.all([
+    repositoryAssignmentService.listAvailableForProject(organizationId, project.id),
+    gitConnectionService.listByOrganization(organizationId),
+    canManageConnections(locals, organizationId, 'read'),
+  ]);
+  const suggested = suggestRepositoryForService(
+    (value) => codeReportService.normalizeSlug(value),
+    service,
+    available,
+  );
+  return {
+    canLink: true,
+    repositories: available.map((row) => ({
+      id: row.id,
+      connectionId: row.connectionId,
+      fullName: row.fullName,
+      private: row.private,
+      defaultBranch: row.defaultBranch,
+    })),
+    connections: connections
+      .filter((connection) => connection.status !== 'removed')
+      .map((connection) => ({ id: connection.id, name: connection.name })),
+    canReadIntegrations,
+    suggestedId: suggested?.id ?? null,
+  };
+}
+
 export const actions = {
   deleteService: async ({ params, locals }) => {
     const project = await projectService.getProjectBySlug(params.slug);
@@ -203,7 +273,7 @@ export const actions = {
     }
 
     try {
-      const service = await codeReportService.getByProjectAndSlug(project.id, params.serviceSlug);
+      const service = await codeReportService.getByProjectIdAndSlug(project.id, params.serviceSlug);
       await codeReportService.deleteService(service.id);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to delete service';
@@ -223,7 +293,7 @@ export const actions = {
     const deleteService = formData.get('deleteService') === 'on';
 
     try {
-      const service = await codeReportService.getByProjectAndSlug(project.id, params.serviceSlug);
+      const service = await codeReportService.getByProjectIdAndSlug(project.id, params.serviceSlug);
       const repository = await gitRepositoryService.findByService(service.id);
       if (!repository) return fail(404, { repositoryError: 'not_found' });
       await repositoryAssignmentService.unassign({
@@ -242,6 +312,41 @@ export const actions = {
       throw redirect(303, `/org/${params.org}/projects/${params.slug}/code-report/services`);
     }
     return { repositoryRemoved: true };
+  },
+
+  /**
+   * Connects a service without `source` (created by the CLI) to a repository of the catalog.
+   * `?/linkRepository&tab=settings` keeps the user on the settings tab, also without JavaScript.
+   */
+  linkRepository: async ({ request, params, locals }) => {
+    const project = await projectService.getProjectBySlug(params.slug);
+    if (!(await canManageProjectRepositories(locals, project, 'create')) || !locals.user) {
+      return fail(403, { linkError: 'forbidden' });
+    }
+    let service;
+    try {
+      service = await codeReportService.getByProjectIdAndSlug(project.id, params.serviceSlug);
+    } catch {
+      return fail(404, { linkError: 'service_not_found' });
+    }
+    const repositoryId = String((await request.formData()).get('repositoryId') ?? '').trim();
+    if (!repositoryId) return fail(400, { linkError: 'no_selection' });
+
+    try {
+      const linked = await repositoryAssignmentService.linkExistingService(
+        project.id,
+        service.id,
+        repositoryId,
+        locals.user.id,
+      );
+      return {
+        repositoryLinked: true,
+        analysisQueued: linked.analysisQueued,
+        workersEnabled: analysisWorkersEnabled(),
+      };
+    } catch (cause) {
+      return fail(400, { linkError: repositoryErrorCode(cause) });
+    }
   },
 
   /** Analysis on push of a service connected to a repository (ADR 0007). */
@@ -358,7 +463,7 @@ export const actions = {
     }
 
     try {
-      const service = await codeReportService.getByProjectAndSlug(project.id, params.serviceSlug);
+      const service = await codeReportService.getByProjectIdAndSlug(project.id, params.serviceSlug);
       await codeReportAnalysisService.uploadAnalysis({ serviceId: service.id, result });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to upload analysis';

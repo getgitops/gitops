@@ -20,6 +20,8 @@ export type ServiceRef = {
 /** Code Report services, as far as repositories are concerned. */
 export interface ServiceGateway {
   find(id: string): Promise<ServiceRef | null>;
+  /** Every service of a project, with or without `source`. */
+  listByProject(projectId: string): Promise<ServiceRef[]>;
   /** The slug rule of the services (`api-gateway`), so a derived slug is valid. */
   normalizeSlug(value: string): string;
   /** Slugs are unique across every project, not only inside one. */
