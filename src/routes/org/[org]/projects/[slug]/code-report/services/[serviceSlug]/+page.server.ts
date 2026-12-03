@@ -12,7 +12,11 @@ import {
   repositoryAssignmentService,
 } from '#modules/git-providers';
 import { analysisFieldErrors, readBranchPatterns } from '#lib/server/analysis-settings';
-import { canManageProjectRepositories, repositoryErrorCode } from '#lib/server/git-connections';
+import {
+  canManageConnections,
+  canManageProjectRepositories,
+  repositoryErrorCode,
+} from '#lib/server/git-connections';
 import {
   DEFAULT_RUNS_LIMIT,
   MAX_RUNS_LIMIT,
@@ -120,6 +124,11 @@ export async function load({ parent, params, locals, url }) {
         ? await analysisSettingsService
             .getOrganizationDefaults(organizationId)
             .then(async (defaults) => {
+              const canReadOrganization = await canManageConnections(
+                locals,
+                organizationId,
+                'read',
+              );
               const effective = await analysisSettingsService.effectiveForService(
                 organizationId,
                 service,
@@ -131,12 +140,15 @@ export async function load({ parent, params, locals, url }) {
                 tools: [...ANALYSIS_TOOLS],
                 defaultBranch: repository?.defaultBranch ?? null,
                 workersEnabled: analysisWorkersEnabled(),
+                canReadOrganization,
               };
             })
         : null;
 
     return {
       analysis,
+      // tab to open (kept by the settings form action so saving without JavaScript stays there)
+      tab: url.searchParams.get('tab'),
       canUpdate,
       repository:
         repository && canReadRepository

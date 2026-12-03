@@ -1,12 +1,18 @@
+<!--
+  Pestaña "Ajustes" del servicio: análisis automático (ADR 0007).
+  Ramas (heredadas de la organización o propias), herramientas y "Analizar ahora".
+-->
 <script lang="ts">
   import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
   import type { SubmitFunction } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
-  import { LoaderCircle, Play, Save } from '@lucide/svelte';
+  import { Building2, GitBranch, LoaderCircle, Save } from '@lucide/svelte';
   import BranchPatternsField from '#lib/components/integrations/BranchPatternsField.svelte';
+  import ToolCardsField from '#lib/components/integrations/ToolCardsField.svelte';
   import { Field, Switch, toast } from '#lib/components/ui';
   import { _ } from '#lib/i18n';
+  import AnalyzeNowButton from './AnalyzeNowButton.svelte';
 
   type Props = {
     analysis: {
@@ -23,7 +29,8 @@
       workersEnabled: boolean;
     };
     canUpdate: boolean;
-    organizationHref: string;
+    /** Link to the organization defaults; null when the user cannot open them. */
+    organizationHref: string | null;
   };
   let { analysis, canUpdate, organizationHref }: Props = $props();
 
@@ -36,35 +43,12 @@
   let saving = $state(false);
   let fields = $state<Record<string, string>>({});
 
-  const fieldError = (field: string) =>
+  const errorText = (field: string) =>
     fields[field] ? $_(`integrations.analysis.errors.${fields[field]}`) : null;
 
   // what the next push will use, as the form stands now
   const effectiveBranches = $derived(custom ? customBranches : analysis.organizationBranches);
-
-  let analyzing = $state(false);
-  const analyzeErrors: Record<string, string> = {
-    forbidden: 'integrations.errors.forbidden',
-    rate_limited: 'codeReport.analysis.analyzeRateLimited',
-    queue_full: 'codeReport.analysis.analyzeQueueFull',
-    disabled: 'codeReport.analysis.workersDisabled',
-  };
-
-  const analyzeNow: SubmitFunction = () => {
-    analyzing = true;
-    return async ({ result }) => {
-      analyzing = false;
-      if (result.type === 'success') {
-        toast.success($_('codeReport.analysis.analyzeQueued'));
-        await invalidateAll();
-      } else if (result.type === 'failure') {
-        const code = (result.data as { analyzeError?: string } | undefined)?.analyzeError ?? '';
-        toast.error($_(analyzeErrors[code] ?? 'codeReport.analysis.analyzeFailed'));
-      } else {
-        toast.error($_('integrations.errors.actionFailed'));
-      }
-    };
-  };
+  const branchLabel = $derived(analysis.defaultBranch ?? '—');
 
   const submit: SubmitFunction = () => {
     saving = true;
@@ -75,7 +59,10 @@
         toast.success($_('codeReport.analysis.saved'));
         await invalidateAll();
       } else if (result.type === 'failure') {
-        const data = result.data as { analysisError?: string; analysisFields?: Record<string, string> };
+        const data = result.data as {
+          analysisError?: string;
+          analysisFields?: Record<string, string>;
+        };
         fields = data?.analysisFields ?? {};
         toast.error(
           data?.analysisError === 'forbidden'
@@ -89,14 +76,12 @@
   };
 </script>
 
-<!-- outside the settings form (forms do not nest); the button below points at it with `form` -->
-<form id="analyze-now" method="POST" action="?/analyzeNow" use:enhance={analyzeNow}></form>
-
+<!-- `tab=settings` keeps the user on this tab after saving, also without JavaScript -->
 <form
   method="POST"
-  action="?/saveAnalysisSettings"
+  action="?/saveAnalysisSettings&tab=settings"
   use:enhance={submit}
-  class="k-card space-y-5 p-5"
+  class="k-card space-y-6 p-5"
   data-testid="service-analysis"
 >
   <div class="flex flex-wrap items-start justify-between gap-3">
@@ -104,21 +89,6 @@
       <h2 class="text-base font-semibold text-white">{$_('codeReport.analysis.title')}</h2>
       <p class="mt-1 max-w-2xl text-sm text-fg-muted">{$_('codeReport.analysis.description')}</p>
     </div>
-    {#if analysis.workersEnabled && canUpdate}
-      <button
-        type="submit"
-        form="analyze-now"
-        class="k-btn k-btn-secondary"
-        disabled={analyzing}
-        title={$_('codeReport.analysis.analyzeNowHelp', {
-          values: { branch: analysis.defaultBranch ?? '—' },
-        })}
-        data-testid="analyze-now"
-      >
-        {#if analyzing}<LoaderCircle class="h-4 w-4 animate-spin" />{:else}<Play class="h-4 w-4" />{/if}
-        {$_('codeReport.analysis.analyzeNow')}
-      </button>
-    {/if}
   </div>
 
   {#if !analysis.workersEnabled}
@@ -132,7 +102,10 @@
     </div>
   {/if}
 
-  <Field label={$_('codeReport.analysis.autoAnalyze')} help={$_('codeReport.analysis.autoAnalyzeHelp')}>
+  <Field
+    label={$_('codeReport.analysis.autoAnalyze')}
+    help={$_('codeReport.analysis.autoAnalyzeHelp')}
+  >
     {#snippet children(control)}
       <Switch
         id={control.id}
@@ -149,63 +122,135 @@
     <input type="hidden" name="branchesMode" value={custom ? 'custom' : 'inherit'} />
     <div class="flex flex-wrap gap-4 text-sm text-fg-muted">
       <label class="flex cursor-pointer items-center gap-2">
-        <input type="radio" class="k-checkbox" name="branchesChoice" checked={!custom} onchange={() => (custom = false)} />
+        <input
+          type="radio"
+          class="k-checkbox"
+          name="branchesChoice"
+          checked={!custom}
+          onchange={() => (custom = false)}
+        />
         {$_('codeReport.analysis.inherit')}
       </label>
       <label class="flex cursor-pointer items-center gap-2">
-        <input type="radio" class="k-checkbox" name="branchesChoice" checked={custom} onchange={() => (custom = true)} />
+        <input
+          type="radio"
+          class="k-checkbox"
+          name="branchesChoice"
+          checked={custom}
+          onchange={() => (custom = true)}
+        />
         {$_('codeReport.analysis.custom')}
       </label>
     </div>
+
     {#if custom}
+      <p
+        class="flex flex-wrap items-center gap-2 text-xs text-fg-subtle"
+        data-testid="branches-own"
+      >
+        <span class="k-badge">{$_('codeReport.analysis.ownBadge')}</span>
+        {$_('codeReport.analysis.ownHelp')}
+        {#if canUpdate}
+          <button
+            type="button"
+            class="text-brand-400 hover:underline"
+            onclick={() => (custom = false)}
+            data-testid="branches-reset"
+          >
+            {$_('codeReport.analysis.useInherited')}
+          </button>
+        {/if}
+      </p>
       <BranchPatternsField
         bind:values={customBranches}
         label={$_('codeReport.analysis.customBranches')}
         help={$_('integrations.analysis.branchesHelp')}
-        error={fieldError('branches')}
+        error={errorText('branches')}
         disabled={!canUpdate}
       />
+    {:else}
+      <div
+        class="rounded-xl border border-white/10 bg-ink-900/60 p-3 text-sm"
+        data-testid="branches-inherited"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <Building2 class="h-4 w-4 text-fg-subtle" aria-hidden="true" />
+          <span class="k-badge">{$_('codeReport.analysis.inheritedBadge')}</span>
+          {#if organizationHref}
+            <a href={organizationHref} class="text-xs text-brand-400 hover:underline"
+              >{$_('codeReport.analysis.organizationLink')}</a
+            >
+          {/if}
+        </div>
+        {#if analysis.organizationBranches.length === 0}
+          <p class="mt-2 text-fg-muted" data-testid="branches-default">
+            {$_('codeReport.analysis.repoDefaultBranch')}
+            <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[13px] text-fg"
+              >{branchLabel}</code
+            >
+          </p>
+        {:else}
+          <ul class="mt-2 flex flex-wrap gap-1.5" data-testid="branches-patterns">
+            {#each analysis.organizationBranches as pattern (pattern)}
+              <li>
+                <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[13px] text-fg"
+                  >{pattern}</code
+                >
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
     {/if}
-    <p class="text-xs text-fg-subtle" data-testid="effective-branches">
+
+    <p
+      class="flex flex-wrap items-center gap-1.5 text-sm text-fg-muted"
+      data-testid="effective-branches"
+    >
+      <GitBranch class="h-4 w-4 text-fg-subtle" aria-hidden="true" />
       {#if !autoAnalyze}
         {$_('codeReport.analysis.effectiveOff')}
-      {:else if effectiveBranches.length === 0}
-        {$_('codeReport.analysis.effectiveDefault', {
-          values: { branch: analysis.defaultBranch ?? '—' },
-        })}
       {:else}
-        {$_('codeReport.analysis.effective', { values: { branches: effectiveBranches.join(', ') } })}
-      {/if}
-      {#if !custom}
-        <a href={organizationHref} class="text-brand-400 hover:underline"
-          >{$_('codeReport.analysis.organizationLink')}</a
-        >
+        {$_('codeReport.analysis.effectiveLead')}
+        {#each effectiveBranches.length === 0 ? [branchLabel] : effectiveBranches as branch (branch)}
+          <code class="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[13px] text-fg"
+            >{branch}</code
+          >
+        {/each}
       {/if}
     </p>
   </fieldset>
 
-  <fieldset class="space-y-2" disabled={!canUpdate}>
-    <legend class="text-sm font-medium text-fg">{$_('integrations.analysis.tools')}</legend>
-    {#each analysis.tools as tool (tool)}
-      <label class="flex cursor-pointer items-start gap-3 text-sm text-fg-muted">
-        <input type="checkbox" class="k-checkbox mt-0.5" name="tools" value={tool} bind:group={selected} />
-        <span>
-          <span class="text-fg">{$_(`integrations.analysis.toolNames.${tool}`)}</span>
-          <span class="block text-xs text-fg-subtle">{$_(`integrations.analysis.toolHelp.${tool}`)}</span>
-        </span>
-      </label>
-    {/each}
-    {#if fieldError('tools')}
-      <p class="text-xs text-red-300" role="alert">{fieldError('tools')}</p>
-    {/if}
-  </fieldset>
+  <ToolCardsField
+    tools={analysis.tools}
+    bind:selected
+    error={errorText('tools')}
+    help={$_('codeReport.analysis.toolsHelp')}
+    disabled={!canUpdate}
+  />
 
   {#if canUpdate}
-    <div class="flex justify-end">
-      <button type="submit" class="k-btn k-btn-primary" disabled={saving} data-testid="save-service-analysis">
-        {#if saving}<LoaderCircle class="h-4 w-4 animate-spin" />{:else}<Save class="h-4 w-4" />{/if}
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <span></span>
+      <button
+        type="submit"
+        class="k-btn k-btn-primary"
+        disabled={saving}
+        data-testid="save-service-analysis"
+      >
+        {#if saving}<LoaderCircle class="h-4 w-4 animate-spin" />{:else}<Save
+            class="h-4 w-4"
+          />{/if}
         {$_('common.save')}
       </button>
     </div>
+  {:else}
+    <p class="text-xs text-fg-subtle">{$_('codeReport.analysis.readOnly')}</p>
   {/if}
 </form>
+
+{#if canUpdate && analysis.workersEnabled}
+  <div class="mt-3 flex justify-end">
+    <AnalyzeNowButton defaultBranch={analysis.defaultBranch} testid="analyze-now-settings" />
+  </div>
+{/if}

@@ -1273,8 +1273,6 @@
       "inherit": "Inherit from the organization",
       "custom": "Customize",
       "customBranches": "Branches of this service",
-      "effective": "Pushes to these will be analyzed: {branches}.",
-      "effectiveDefault": "The repository's default branch ({branch}) will be analyzed.",
       "effectiveOff": "No push will be analyzed.",
       "organizationLink": "Change the organization defaults",
       "analyzeNow": "Analyze now",
@@ -1284,7 +1282,15 @@
       "analyzeQueueFull": "The analysis queue is full. Try again later.",
       "analyzeFailed": "The analysis could not be started.",
       "workersDisabled": "Automatic analysis disabled",
-      "workersDisabledHelp": "The GitOps administrator turned analysis workers off (ANALYSIS_WORKERS_ENABLED). Pushes and manual analyses are not queued."
+      "workersDisabledHelp": "The GitOps administrator turned analysis workers off (ANALYSIS_WORKERS_ENABLED). Pushes and manual analyses are not queued.",
+      "effectiveLead": "Every push will be analyzed on:",
+      "inheritedBadge": "Inherited from the organization",
+      "ownBadge": "Specific to this service",
+      "ownHelp": "It does not use the organization's values.",
+      "useInherited": "Inherit from the organization again",
+      "repoDefaultBranch": "Repository default branch:",
+      "toolsHelp": "Choose which tools run on every analysis of this service.",
+      "readOnly": "Read only: you need permission to change this service."
     },
     "runs": {
       "title": "Analysis history",
@@ -3205,9 +3211,9 @@
         "gitleaks": "Gitleaks"
       },
       "toolHelp": {
-        "trivy": "Dependency vulnerabilities and licenses.",
-        "syft": "Dependency inventory and SBOM.",
-        "gitleaks": "Secrets exposed in the repository."
+        "trivy": "Vulnerabilities and misconfigurations in dependencies and config.",
+        "syft": "Dependency inventory (SBOM).",
+        "gitleaks": "Secrets exposed in the repository: keys, tokens and passwords."
       },
       "saved": "Analysis settings saved.",
       "readOnly": "Read only: you need permission to change integrations.",

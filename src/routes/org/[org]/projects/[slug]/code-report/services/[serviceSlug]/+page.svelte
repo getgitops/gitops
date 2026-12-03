@@ -6,6 +6,7 @@
   import AskAgentButton from '#lib/components/mcp/AskAgentButton.svelte';
   import { updateVulnerablePrompt } from '#lib/mcp/prompts';
   import AnalysisCard from './AnalysisCard.svelte';
+  import AnalyzeNowButton from './AnalyzeNowButton.svelte';
   import AnalysisRuns from './AnalysisRuns.svelte';
   import ServiceSourceBadge from '#lib/components/code-report/ServiceSourceBadge.svelte';
   import { DEFAULT_RUNS_LIMIT, type AnalysisRun } from '#lib/code-report/analysis-runs';
@@ -34,6 +35,7 @@
       canCreate: boolean;
       canDelete: boolean;
       canUpdate: boolean;
+      tab: string | null;
       analysis: {
         effective: {
           autoAnalyze: boolean;
@@ -46,6 +48,7 @@
         tools: string[];
         defaultBranch: string | null;
         workersEnabled: boolean;
+        canReadOrganization: boolean;
       } | null;
       repository: {
         id: string;
@@ -129,6 +132,9 @@
         {#if data.repository}
           <div class="mt-2 flex flex-wrap items-center gap-2">
             <ServiceSourceBadge repository={data.repository} />
+            {#if data.analysis?.workersEnabled && data.canUpdate}
+              <AnalyzeNowButton defaultBranch={data.analysis.defaultBranch} />
+            {/if}
             {#if data.canRemoveRepository}
               <button
                 type="button"
@@ -172,6 +178,8 @@
     analysisHistory={data.analysisHistory}
     riskWeights={data.riskWeights}
     securityPoliciesHref={`${codeReportBase}/security-policy`}
+    initialTab={data.tab}
+    settings={data.analysis ? settings : undefined}
   >
     {#snippet aside()}
       {#if data.monitoring}
@@ -187,15 +195,19 @@
     step={DEFAULT_RUNS_LIMIT}
     historyBase="{codeReportBase}/history"
   />
+</div>
 
+{#snippet settings()}
   {#if data.analysis}
     <AnalysisCard
       analysis={data.analysis}
       canUpdate={data.canUpdate}
-      organizationHref="/org/{orgSlug}/settings/integrations?tab=analysis"
+      organizationHref={data.analysis.canReadOrganization
+        ? `/org/${orgSlug}/settings/integrations?tab=analysis`
+        : null}
     />
   {/if}
-</div>
+{/snippet}
 
 {#if data.canDelete}
   <Modal

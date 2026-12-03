@@ -5,7 +5,7 @@
   Las pestañas van arriba; `aside` permite añadir tarjetas en la columna lateral del resumen.
 -->
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import {
     extractSbomComponents,
     extractSecrets,
@@ -48,7 +48,7 @@
   };
 
   type Kind = 'vulnerabilities' | 'secrets' | 'sbom';
-  type TabKey = 'summary' | Kind;
+  type TabKey = 'summary' | Kind | 'settings';
 
   let {
     analysis,
@@ -59,6 +59,8 @@
     riskWeights = { critical: 10, high: 6, medium: 3, low: 1 },
     mode = 'latest',
     aside,
+    settings,
+    initialTab = null,
   }: {
     analysis: AnalysisData | null;
     analysisHistory?: AnalysisData[];
@@ -68,6 +70,10 @@
     riskWeights?: { critical: number; high: number; medium: number; low: number };
     mode?: 'latest' | 'analysis';
     aside?: Snippet;
+    /** Contenido de la pestaña "Ajustes" (solo detalle del servicio). Sin él, no hay pestaña. */
+    settings?: Snippet;
+    /** Pestaña con la que se abre (por ejemplo `?tab=settings` tras guardar sin JavaScript). */
+    initialTab?: string | null;
   } = $props();
 
   function kindOf(tool: string | null | undefined): Kind {
@@ -235,13 +241,17 @@
 
   // ---------- pestañas ----------
 
-  let active = $state<TabKey>('summary');
+  let active = $state<TabKey>(
+    untrack(() => (initialTab === 'settings' && settings ? 'settings' : 'summary')),
+  );
   let severity = $state('all');
 
   const visibleKinds = $derived<Kind[]>(
-    mode === 'analysis' && analysis
-      ? [kindOf(analysis.tool)]
-      : ['vulnerabilities', 'sbom', 'secrets'],
+    !analysis
+      ? []
+      : mode === 'analysis'
+        ? [kindOf(analysis.tool)]
+        : ['vulnerabilities', 'sbom', 'secrets'],
   );
 
   const tabs = $derived([
@@ -261,6 +271,7 @@
             ? components.length
             : secrets.length,
     })),
+    ...(settings ? [{ value: 'settings', label: 'Ajustes' }] : []),
   ]);
 
   function openTab(tab: Kind, withSeverity?: string) {
@@ -271,7 +282,7 @@
   }
 </script>
 
-{#if !analysis}
+{#snippet empty()}
   <div class="k-card flex flex-col items-center gap-3 px-6 py-14 text-center">
     <span class="grid h-12 w-12 place-items-center rounded-full bg-white/4 text-2xl">🦊</span>
     <p class="text-sm font-medium text-white">Todavía no se ha ejecutado ningún análisis</p>
@@ -283,6 +294,10 @@
   {#if aside}
     <div class="mt-4 max-w-xl">{@render aside()}</div>
   {/if}
+{/snippet}
+
+{#if !analysis && !settings}
+  {@render empty()}
 {:else}
   <div class="space-y-5">
     <div id="report-tabs" class="scroll-mt-4 overflow-x-auto">
@@ -294,7 +309,11 @@
       role="tabpanel"
       aria-labelledby={tabId('report', active)}
     >
-      {#if active === 'summary'}
+      {#if active === 'settings' && settings}
+        {@render settings()}
+      {:else if !analysis}
+        {@render empty()}
+      {:else if active === 'summary'}
         <CodeReportSummary
           {summary}
           {riskScore}
