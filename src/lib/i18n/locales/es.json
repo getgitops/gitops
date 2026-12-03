@@ -1273,8 +1273,6 @@
       "inherit": "Heredar de la organización",
       "custom": "Personalizar",
       "customBranches": "Ramas de este servicio",
-      "effective": "Se analizarán los push a: {branches}.",
-      "effectiveDefault": "Se analizará la rama por defecto del repositorio ({branch}).",
       "effectiveOff": "No se analizará ningún push.",
       "organizationLink": "Cambiar los valores de la organización",
       "analyzeNow": "Analizar ahora",
@@ -1284,7 +1282,15 @@
       "analyzeQueueFull": "La cola de análisis está llena. Inténtalo más tarde.",
       "analyzeFailed": "No se pudo lanzar el análisis.",
       "workersDisabled": "Análisis automático desactivado",
-      "workersDisabledHelp": "El administrador de GitOps ha desactivado los workers de análisis (ANALYSIS_WORKERS_ENABLED). Los push y los análisis manuales no se ponen en cola."
+      "workersDisabledHelp": "El administrador de GitOps ha desactivado los workers de análisis (ANALYSIS_WORKERS_ENABLED). Los push y los análisis manuales no se ponen en cola.",
+      "effectiveLead": "Se analizará en cada push a:",
+      "inheritedBadge": "Heredado de la organización",
+      "ownBadge": "Propio de este servicio",
+      "ownHelp": "No usa los valores de la organización.",
+      "useInherited": "Volver a heredar de la organización",
+      "repoDefaultBranch": "Rama por defecto del repositorio:",
+      "toolsHelp": "Elige qué herramientas se ejecutan en cada análisis de este servicio.",
+      "readOnly": "Solo lectura: necesitas permiso para modificar este servicio."
     },
     "runs": {
       "title": "Historial de análisis",
@@ -3205,9 +3211,9 @@
         "gitleaks": "Gitleaks"
       },
       "toolHelp": {
-        "trivy": "Vulnerabilidades y licencias de dependencias.",
-        "syft": "Inventario de dependencias y SBOM.",
-        "gitleaks": "Secretos expuestos en el repositorio."
+        "trivy": "Vulnerabilidades y misconfiguraciones de las dependencias y la configuración.",
+        "syft": "Inventario de dependencias (SBOM).",
+        "gitleaks": "Secretos expuestos en el repositorio: claves, tokens y contraseñas."
       },
       "saved": "Ajustes de análisis guardados.",
       "readOnly": "Solo lectura: necesitas permiso para modificar integraciones.",

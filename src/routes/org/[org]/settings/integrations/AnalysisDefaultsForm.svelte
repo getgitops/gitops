@@ -5,6 +5,7 @@
   import { invalidateAll } from '$app/navigation';
   import { LoaderCircle, Save } from '@lucide/svelte';
   import BranchPatternsField from '#lib/components/integrations/BranchPatternsField.svelte';
+  import ToolCardsField from '#lib/components/integrations/ToolCardsField.svelte';
   import { toast } from '#lib/components/ui';
   import { _ } from '#lib/i18n';
 
@@ -74,31 +75,13 @@
     disabled={!canUpdate}
   />
 
-  <fieldset class="space-y-2" disabled={!canUpdate}>
-    <legend class="text-sm font-medium text-fg">{$_('integrations.analysis.tools')}</legend>
-    {#each supported as tool (tool)}
-      <label class="flex cursor-pointer items-start gap-3 text-sm text-fg-muted">
-        <input
-          type="checkbox"
-          class="k-checkbox mt-0.5"
-          name="tools"
-          value={tool}
-          bind:group={selected}
-        />
-        <span>
-          <span class="text-fg">{$_(`integrations.analysis.toolNames.${tool}`)}</span>
-          <span class="block text-xs text-fg-subtle"
-            >{$_(`integrations.analysis.toolHelp.${tool}`)}</span
-          >
-        </span>
-      </label>
-    {/each}
-    {#if fieldError('tools')}
-      <p class="text-xs text-red-300" role="alert">{fieldError('tools')}</p>
-    {:else}
-      <p class="k-help">{$_('integrations.analysis.toolsHelp')}</p>
-    {/if}
-  </fieldset>
+  <ToolCardsField
+    tools={supported}
+    bind:selected
+    error={fieldError('tools')}
+    help={$_('integrations.analysis.toolsHelp')}
+    disabled={!canUpdate}
+  />
 
   {#if canUpdate}
     <div class="flex justify-end">
