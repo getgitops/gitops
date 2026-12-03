@@ -1,6 +1,6 @@
 # Changelog
 
-## Sin publicar
+## 1.10.0 — 2026-12-03
 
 - Descubrimiento de repositorios (épica #150, ADR 0007): conecta GitHub una vez y analiza los
   repositorios elegidos en cada push, sin tocar el CI. El CLI y la GitHub Action siguen funcionando.
@@ -27,6 +27,8 @@
   onboarding.
 - Eventos y alertas (#162): eventos `git_provider.connection.*` y `git_provider.repository.*`
   utilizables como condiciones de alerta.
+- Pestaña «Ajustes» en el detalle del servicio con el análisis automático, herramientas en cards y la
+  rama efectiva visible (rama por defecto del repo o patrones heredados de la organización) (#178).
 - Documentación (#165): páginas «Conectar GitHub» y «GitHub App y workers» en gitops-web.
 
 ## 1.9.0 — 2026-12-01
