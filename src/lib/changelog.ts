@@ -15,6 +15,30 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.11.0',
+    date: '2026-12-03',
+    es: {
+      title: 'Enlaza tus servicios a GitHub',
+      summary:
+        'Los servicios que ya tenías con el CLI o la GitHub Action se pueden enlazar a su repositorio sin crear uno nuevo.',
+      changes: [
+        'Nueva sección «Repositorio» en la pestaña «Ajustes» del servicio para enlazarlo con un repositorio de GitHub.',
+        '«Añadir repositorios» reutiliza el servicio del proyecto que tenga el mismo nombre en lugar de crear otro.',
+        'Corregido el error «Project not found» al borrar un servicio.',
+      ],
+    },
+    en: {
+      title: 'Link your services to GitHub',
+      summary:
+        'Services you already had with the CLI or the GitHub Action can be linked to their repository without creating a new one.',
+      changes: [
+        'New “Repository” section in the service “Settings” tab to link it to a GitHub repository.',
+        '“Add repositories” reuses the project service with the same name instead of creating another one.',
+        'Fixed the “Project not found” error when deleting a service.',
+      ],
+    },
+  },
+  {
     version: '1.10.0',
     date: '2026-12-03',
     es: {
