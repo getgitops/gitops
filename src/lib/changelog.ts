@@ -15,6 +15,26 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.11.2',
+    date: '2026-12-03',
+    es: {
+      title: 'Más rendimiento en la base de datos',
+      summary: 'Las lecturas y escrituras de GitDB bloquean mucho menos el servidor.',
+      changes: [
+        'Guardar y consultar datos es hasta 10 veces más rápido en tablas grandes.',
+        'Menos commits vacíos en el repositorio de datos.',
+      ],
+    },
+    en: {
+      title: 'Faster database',
+      summary: 'GitDB reads and writes block the server far less.',
+      changes: [
+        'Saving and querying data is up to 10 times faster on large tables.',
+        'Fewer empty commits in the data repository.',
+      ],
+    },
+  },
+  {
     version: '1.11.1',
     date: '2026-12-03',
     es: {

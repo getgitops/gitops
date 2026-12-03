@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.11.2 — 2026-12-03
+
+- GitDB 0.12.0 (#181): las escrituras ya no vuelven a parsear el fichero anterior, el formato es de
+  una fila por línea, la caché no clona la tabla entera (`select` copia solo el resultado), el diff de
+  auditoría compara solo las filas que cambian y los commits se agrupan. El auto-commit periódico ya
+  no lanza git si no hay cambios. En una tabla de 98 MB, insertar o actualizar una fila pasa de ~1,5 s
+  a ~150 ms de bloqueo, y un select por id de ~750 ms a ~0 ms.
+
 ## 1.11.1 — 2026-12-03
 
 - Rendimiento (#180): la salida bruta de Trivy, Syft y Gitleaks sale de `code_report_analyses` a
