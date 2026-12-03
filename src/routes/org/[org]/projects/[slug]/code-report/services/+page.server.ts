@@ -10,7 +10,7 @@ import {
   gitRepositoryService,
   repositoryAssignmentService,
 } from '#modules/git-providers';
-import { summarizeAnalysisResult } from '#lib/code-report/analysis-summary';
+import { emptyAnalysisSummary } from '#lib/code-report/analysis-summary';
 import {
   canManageConnections,
   canManageProjectRepositories,
@@ -64,7 +64,7 @@ export async function load({ parent, locals }) {
       const latest = await codeReportAnalysisService.getLatestByTool(service.id, ['trivy']);
       const analysis = latest.trivy;
       const summary =
-        analysis?.status === 'completed' ? summarizeAnalysisResult(analysis.result) : null;
+        analysis?.status === 'completed' ? (analysis.summary ?? emptyAnalysisSummary()) : null;
 
       return {
         ...service,

@@ -9,6 +9,7 @@ import { registerStateIac } from '#modules/state-iac';
 import { registerGitProviders } from '#modules/git-providers';
 import { getMonitoringConfig, startMonitoring } from '#modules/monitoring';
 import { startCveFeed } from '#modules/cve-feed';
+import { startCodeReportResults } from '#modules/code-report';
 import {
   isInternalMonitoringRequest,
   verifyWorkerRequest,
@@ -81,6 +82,11 @@ const serverReady = (async () => {
   );
   // the CVE feed only schedules work with CVE_FEED_ENABLED=true; otherwise nothing external is called
   startCveFeed().catch((error) => startupLog.error(error, '[startup] cve feed failed to start'));
+  // the result repository (if dedicated) and, in the background, the one-time move of the raw
+  // results still inside the analysis rows; it never delays the server
+  startCodeReportResults().catch((error) =>
+    startupLog.error(error, '[startup] code report results failed to start'),
+  );
 })();
 
 serverReady.catch((error) => {

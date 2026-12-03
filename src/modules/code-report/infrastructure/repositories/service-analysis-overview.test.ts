@@ -1,6 +1,6 @@
 import type { EntityRow } from '@getgitops/gitdb';
 import { describe, expect, it, vi } from 'vitest';
-import { summarizeAnalysisResult } from '#lib/code-report/analysis-summary';
+import { buildStoredSummary } from '#lib/code-report/analysis-summary';
 import { ServiceAnalysisOverview } from './service-analysis-overview';
 
 function row(id: string, tool: string, day: number, extra: EntityRow = {}): EntityRow {
@@ -47,7 +47,7 @@ describe('compact service analysis overview', () => {
     ]);
     for (const entry of overview.analysisHistory) {
       expect(entry.result).toBeNull();
-      expect(entry.visualizationSummary).toEqual(summarizeAnalysisResult(rows[0].result));
+      expect(entry.visualizationSummary).toEqual(buildStoredSummary(rows[0].result));
     }
     expect(rows[0].result).not.toBeNull();
   });
@@ -63,13 +63,31 @@ describe('compact service analysis overview', () => {
     const snapshot = row('one', 'trivy', 1, { result });
     const builder = new ServiceAnalysisOverview();
     builder.project([snapshot], 'service');
+    const afterFirst = reads.mock.calls.length;
+    expect(afterFirst).toBeGreaterThan(0);
     builder.project([snapshot], 'service');
-    expect(reads).toHaveBeenCalledOnce();
+    expect(reads).toHaveBeenCalledTimes(afterFirst);
     const changed = { ...snapshot, result: { Results: [{ Vulnerabilities: [] }] } };
     expect(
       builder.project([changed], 'service').analysisHistory[0].visualizationSummary
         .totalVulnerabilities,
     ).toBe(0);
+  });
+
+  it('uses the stored summary and never reads the result of a migrated row', () => {
+    const stored = buildStoredSummary({
+      Results: [{ Vulnerabilities: [{ Severity: 'CRITICAL' }, { Severity: 'LOW' }] }],
+    });
+    const overview = new ServiceAnalysisOverview().project(
+      [row('migrated', 'trivy', 1, { result: null, summary: stored })],
+      'service',
+    );
+    expect(overview.analysisHistory[0].visualizationSummary).toEqual(stored);
+    expect(overview.latestByTool.trivy).toMatchObject({
+      id: 'migrated',
+      result: null,
+      summary: stored,
+    });
   });
 
   it('normalizes tool casing and handles empty services and tools with prototype names', () => {

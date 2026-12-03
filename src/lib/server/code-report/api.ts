@@ -21,8 +21,8 @@ import {
   type ApiLocals,
 } from '#lib/server/api';
 import {
+  emptyAnalysisSummary,
   extractVulnerabilities,
-  summarizeAnalysisResult,
   type AnalysisSummary,
   type VulnerabilityFinding,
 } from '#lib/code-report/analysis-summary';
@@ -183,7 +183,8 @@ type Latest = {
 async function latestCompleted(serviceId: string): Promise<Latest> {
   const { trivy } = await codeReportAnalysisService.getLatestByTool(serviceId, ['trivy']);
   if (!trivy || trivy.status !== 'completed') return null;
-  return { analysis: trivy as AnalysisRecord, summary: summarizeAnalysisResult(trivy.result) };
+  // the counts come from the stored summary: the raw result is not read just to list services
+  return { analysis: trivy as AnalysisRecord, summary: trivy.summary ?? emptyAnalysisSummary() };
 }
 
 const dateOf = (value: unknown): string | null =>
@@ -363,6 +364,8 @@ export async function listVulnerabilitiesApi(
   if (!access.ok) return access.response;
 
   const latest = await latestCompleted(access.service.id);
+  // the only reader of the raw result here: the findings themselves
+  if (latest) await codeReportAnalysisService.attachResults([latest.analysis]);
   const findings = latest ? extractVulnerabilities(latest.analysis.result) : [];
   const kev = await kevIds(access.project.organization?.id);
 

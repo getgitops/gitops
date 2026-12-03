@@ -39,6 +39,8 @@
     tool: string;
     status: 'in_progress' | 'completed' | 'failed';
     result: unknown;
+    /** conteos guardados en el análisis: lo que se muestra cuando ya no se conserva el resultado */
+    summary?: AnalysisSummary | null;
     visualizationSummary?: AnalysisSummary;
     securityPolicies?: PolicyComplianceReport | null;
     error?: string | null;
@@ -122,8 +124,13 @@
 
   const completed = (item: AnalysisData | null) => (item?.status === 'completed' ? item : null);
 
+  // sin resultado (ya no se conserva) se usa el resumen guardado: el informe sigue mostrando conteos
   const summary = $derived(
-    completed(vulnAnalysis) ? summarizeAnalysisResult(vulnAnalysis!.result) : null,
+    completed(vulnAnalysis)
+      ? vulnAnalysis!.result !== null && vulnAnalysis!.result !== undefined
+        ? summarizeAnalysisResult(vulnAnalysis!.result)
+        : (vulnAnalysis!.summary ?? null)
+      : null,
   );
   const vulnerabilities = $derived(
     completed(vulnAnalysis) ? extractVulnerabilities(vulnAnalysis!.result) : [],
@@ -180,7 +187,8 @@
     analysisHistory
       .filter((item) => item.status === 'completed' && kindOf(item.tool) === 'vulnerabilities')
       .map((item) => {
-        const itemSummary = item.visualizationSummary ?? summarizeAnalysisResult(item.result);
+        const itemSummary =
+          item.visualizationSummary ?? item.summary ?? summarizeAnalysisResult(item.result);
         const v = itemSummary.vulnerabilities;
         return {
           id: item.id,

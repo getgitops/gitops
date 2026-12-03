@@ -81,6 +81,12 @@
     </div>
   </header>
 
+  {#if data.analysis.resultExpired}
+    <p class="k-card px-4 py-3 text-sm text-fg-muted" role="status">
+      {$_('codeReport.history.resultExpired')}
+    </p>
+  {/if}
+
   <CodeReportVisualization
     service={data.service}
     analysis={data.analysis}

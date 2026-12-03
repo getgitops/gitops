@@ -8,6 +8,19 @@ import {
   CLUSTER_USER_PERMISSIONS,
 } from '../domain/role-permissions.data';
 
+// same name and same set of permissions (order does not matter): nothing to write
+function roleNeedsUpdate(
+  role: { name: string; permissions: readonly string[] },
+  name: string,
+  permissions: readonly string[],
+): boolean {
+  if (role.name !== name) return true;
+  const current = new Set(role.permissions);
+  return (
+    current.size !== new Set(permissions).size || permissions.some((item) => !current.has(item))
+  );
+}
+
 export class AuthService {
   constructor(
     private readonly userRepository: UserRepository,
@@ -46,13 +59,17 @@ export class AuthService {
     const existing = await this.roleRepository.findBySlug('cluster-admin', 'cluster');
 
     if (existing) {
-      await this.roleRepository.update(existing.id, {
-        name: 'GitOps Admin',
-        permissions: CLUSTER_ADMIN_PERMISSIONS,
-      });
-      const updated = await this.roleRepository.findById(existing.id);
-      if (!updated) throw new Error('Failed to load cluster-admin role');
-      return updated;
+      // written at every start before: a write (and a commit) for a role that did not change
+      if (roleNeedsUpdate(existing, 'GitOps Admin', CLUSTER_ADMIN_PERMISSIONS)) {
+        await this.roleRepository.update(existing.id, {
+          name: 'GitOps Admin',
+          permissions: CLUSTER_ADMIN_PERMISSIONS,
+        });
+        const updated = await this.roleRepository.findById(existing.id);
+        if (!updated) throw new Error('Failed to load cluster-admin role');
+        return updated;
+      }
+      return existing;
     }
 
     await this.roleRepository.create({
@@ -72,13 +89,16 @@ export class AuthService {
     const existing = await this.roleRepository.findBySlug('cluster-user', 'cluster');
 
     if (existing) {
-      await this.roleRepository.update(existing.id, {
-        name: 'GitOps User',
-        permissions: CLUSTER_USER_PERMISSIONS,
-      });
-      const updated = await this.roleRepository.findById(existing.id);
-      if (!updated) throw new Error('Failed to load cluster-user role');
-      return updated;
+      if (roleNeedsUpdate(existing, 'GitOps User', CLUSTER_USER_PERMISSIONS)) {
+        await this.roleRepository.update(existing.id, {
+          name: 'GitOps User',
+          permissions: CLUSTER_USER_PERMISSIONS,
+        });
+        const updated = await this.roleRepository.findById(existing.id);
+        if (!updated) throw new Error('Failed to load cluster-user role');
+        return updated;
+      }
+      return existing;
     }
 
     await this.roleRepository.create({

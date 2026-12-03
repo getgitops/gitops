@@ -123,6 +123,51 @@ export function summarizeAnalysisResult(result: unknown): AnalysisSummary {
   return summary;
 }
 
+/**
+ * What an analysis row stores in `summary` instead of the raw result: the counts every list,
+ * dashboard and trend needs. `secrets` counts Trivy and Gitleaks findings (`extractSecrets`);
+ * `exposedSecrets` (inherited) only the Trivy ones.
+ */
+export type StoredAnalysisSummary = AnalysisSummary & {
+  secrets: number;
+  components: number;
+};
+
+export function emptyAnalysisSummary(): StoredAnalysisSummary {
+  return { ...emptySummary(), secrets: 0, components: 0 };
+}
+
+export function buildStoredSummary(result: unknown): StoredAnalysisSummary {
+  return {
+    ...summarizeAnalysisResult(result),
+    secrets: extractSecrets(result).length,
+    components: extractSbomComponents(result).length,
+  };
+}
+
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+/** The stored summary of a row, or `null` when it has none (or an unknown shape). */
+export function readStoredSummary(value: unknown): StoredAnalysisSummary | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Record<string, unknown>;
+  const vulnerabilities = row.vulnerabilities as Record<string, unknown> | undefined;
+  if (!vulnerabilities || typeof vulnerabilities !== 'object') return null;
+  const summary = emptyAnalysisSummary();
+  for (const key of ['critical', 'high', 'medium', 'low', 'unknown'] as const) {
+    if (!isCount(vulnerabilities[key])) return null;
+    summary.vulnerabilities[key] = vulnerabilities[key];
+  }
+  summary.totalVulnerabilities = isCount(row.totalVulnerabilities) ? row.totalVulnerabilities : 0;
+  summary.exposedSecrets = isCount(row.exposedSecrets) ? row.exposedSecrets : 0;
+  summary.dependencies = isCount(row.dependencies) ? row.dependencies : 0;
+  summary.targetsScanned = isCount(row.targetsScanned) ? row.targetsScanned : 0;
+  summary.secrets = isCount(row.secrets) ? row.secrets : summary.exposedSecrets;
+  summary.components = isCount(row.components) ? row.components : 0;
+  return summary;
+}
+
 export function extractVulnerabilities(result: unknown): VulnerabilityFinding[] {
   if (!result || typeof result !== 'object') return [];
 

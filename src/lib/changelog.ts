@@ -15,6 +15,26 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.11.1',
+    date: '2026-12-03',
+    es: {
+      title: 'GitOps más rápido',
+      summary: 'Las subidas de análisis ya no ralentizan el resto de la aplicación.',
+      changes: [
+        'Los resultados completos de los análisis se guardan aparte y comprimidos.',
+        'Se conservan los resultados completos de los 10 últimos análisis por servicio y herramienta; los anteriores mantienen su resumen.',
+      ],
+    },
+    en: {
+      title: 'A faster GitOps',
+      summary: 'Analysis uploads no longer slow down the rest of the application.',
+      changes: [
+        'Full analysis results are stored separately and compressed.',
+        'Full results are kept for the last 10 analyses per service and tool; older ones keep their summary.',
+      ],
+    },
+  },
+  {
     version: '1.11.0',
     date: '2026-12-03',
     es: {

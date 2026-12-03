@@ -7,7 +7,7 @@ import { apiKeysService } from '#modules/auth';
 import { codeReportAnalysisService, codeReportService } from '#modules/code-report';
 import { monitorService, monitoringRuntime } from '#modules/monitoring';
 import { vaultService } from '#modules/vault';
-import { extractSecrets, summarizeAnalysisResult } from '#lib/code-report/analysis-summary';
+import { emptyAnalysisSummary } from '#lib/code-report/analysis-summary';
 import { riskLevel, type RiskLevel } from '#lib/code-report/severity-ui';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -85,11 +85,11 @@ export async function codeReportHealth(
     if (analysis.tool === 'trivy' && at >= (latestScan.get(analysis.serviceId)?.at ?? 0)) {
       latestScan.set(analysis.serviceId, {
         at,
-        severity: summarizeAnalysisResult(analysis.result).vulnerabilities as Severity,
+        severity: (analysis.summary ?? emptyAnalysisSummary()).vulnerabilities as Severity,
       });
     }
     if (analysis.tool === 'gitleaks' && at >= (latestSecrets.get(analysis.serviceId)?.at ?? 0)) {
-      latestSecrets.set(analysis.serviceId, { at, count: extractSecrets(analysis.result).length });
+      latestSecrets.set(analysis.serviceId, { at, count: analysis.summary?.secrets ?? 0 });
     }
   }
 

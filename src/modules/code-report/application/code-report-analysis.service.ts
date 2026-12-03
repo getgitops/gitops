@@ -3,10 +3,12 @@ import { CodeReportAnalysisRepository } from '../infrastructure/repositories/cod
 import type { CodeReportAnalysisDomain } from '../domain/code-report-analysis.domain';
 import type { CodeReportGitInfo } from '../domain/code-report-analysis.domain';
 import {
+  buildStoredSummary,
   extractSecrets,
   extractVulnerabilities,
-  summarizeAnalysisResult,
+  type StoredAnalysisSummary,
 } from '#lib/code-report/analysis-summary';
+import type { AnalysisResultStore } from './analysis-result-store';
 import { evaluatePolicies, type PolicyComplianceReport } from '#lib/code-report/policy-evaluation';
 import type { SecurityPolicy } from '#lib/code-report/security-policy';
 import { TOOL_POLICY_TYPES, DEFAULT_POLICY_TYPES } from '../domain/tool-policy-types.data';
@@ -29,23 +31,40 @@ type PolicyLookup = {
   listByProject(projectId: string): Promise<SecurityPolicy[]>;
 };
 
-type AnalysisEventsOptions = {
+type AnalysisOptions = {
   events?: CodeReportEventPublisher;
   projects?: ProjectScopeLookup;
+  /** where the raw results live (the analysis rows only keep the summary) */
+  results: AnalysisResultStore;
+  /** raw results kept per service and tool (CODE_REPORT_RESULTS_KEEP) */
+  keepResults?: number;
+};
+
+/** An analysis as lists see it: summary and compliance, never the raw result. */
+export type AnalysisJson = ReturnType<CodeReportAnalysisDomain['toJson']>;
+
+/** An analysis for a detail view: its raw result is attached when it is still stored. */
+export type AnalysisDetail = AnalysisJson & {
+  /** completed, but its raw result is no longer kept (retention): only the summary remains */
+  resultExpired: boolean;
 };
 
 export class CodeReportAnalysisService {
   private readonly events?: CodeReportEventPublisher;
   private readonly projects?: ProjectScopeLookup;
+  private readonly results: AnalysisResultStore;
+  private readonly keepResults?: number;
 
   constructor(
     private readonly repository: CodeReportAnalysisRepository,
     private readonly serviceLookup: ServiceLookup,
-    private readonly policyLookup?: PolicyLookup,
-    options: AnalysisEventsOptions = {},
+    private readonly policyLookup: PolicyLookup | undefined,
+    options: AnalysisOptions,
   ) {
     this.events = options.events;
     this.projects = options.projects;
+    this.results = options.results;
+    this.keepResults = options.keepResults;
   }
 
   async listByService(serviceId: string) {
@@ -58,10 +77,54 @@ export class CodeReportAnalysisService {
     return this.repository.findRunRows(serviceId, limit);
   }
 
-  getServiceOverview(serviceId: string) {
-    return this.repository.findServiceOverview(serviceId);
+  /**
+   * Latest analysis of each tool plus the light history of a service (service detail view). The
+   * latest of each tool carries its raw result, read from the result store (one read).
+   */
+  async getServiceOverview(serviceId: string) {
+    const overview = await this.repository.findServiceOverview(serviceId);
+    await this.attachResults(Object.values(overview.latestByTool));
+    return overview;
   }
 
+  /** The light history of a service (one entry per completed analysis, summary only): trends. */
+  async getAnalysisHistory(serviceId: string) {
+    return (await this.repository.findServiceOverview(serviceId)).analysisHistory;
+  }
+
+  /**
+   * Fills `result` of the completed analyses that do not carry it (one read of the store for all
+   * of them). Those whose result is no longer kept stay `null`. Lists must not call this.
+   */
+  async attachResults<T extends AnalysisJson>(analyses: readonly (T | null | undefined)[]) {
+    const pending = analyses.filter(
+      (analysis): analysis is T =>
+        analysis?.status === 'completed' && (analysis.result ?? null) === null,
+    );
+    if (pending.length === 0) return;
+    const results = await this.results.getMany(pending.map((analysis) => analysis.id));
+    for (const analysis of pending) {
+      const result = results.get(analysis.id);
+      if (result !== undefined) analysis.result = result;
+    }
+  }
+
+  /** Like `getLatestByTool`, for several services, with the raw results (CVEs, inventory). */
+  async getLatestWithResults(serviceIds: string[], tools: string[]) {
+    const bySerice = new Map<string, Record<string, AnalysisJson | null>>();
+    const all: (AnalysisJson | null)[] = [];
+    await Promise.all(
+      serviceIds.map(async (serviceId) => {
+        const latest = await this.getLatestByTool(serviceId, tools);
+        bySerice.set(serviceId, latest);
+        all.push(...Object.values(latest));
+      }),
+    );
+    await this.attachResults(all);
+    return bySerice;
+  }
+
+  /** The latest analysis of each tool, without raw results. */
   async getLatestByTool(serviceId: string, tools: string[]) {
     const analyses = await Promise.all(
       tools.map((tool) => this.repository.findLatestByServiceIdAndTool(serviceId, tool)),
@@ -88,6 +151,7 @@ export class CodeReportAnalysisService {
       );
   }
 
+  /** One analysis without its raw result (use `getDetail` for a detail view). */
   async getById(id: string) {
     log.debug({ analysisId: id }, 'fetching analysis by id');
     const analysis = await this.repository.findById(id);
@@ -95,6 +159,17 @@ export class CodeReportAnalysisService {
       throw new Error('Analysis not found');
     }
     return analysis.toJson();
+  }
+
+  /** One analysis with its raw result: from the store, or from the row when not migrated yet. */
+  async getDetail(id: string): Promise<AnalysisDetail> {
+    const analysis = await this.repository.findById(id);
+    if (!analysis) {
+      throw new Error('Analysis not found');
+    }
+    const json = analysis.toJson({ withLegacyResult: true });
+    await this.attachResults([json]);
+    return { ...json, resultExpired: json.status === 'completed' && json.result === null };
   }
 
   // called when a scan tool starts running against a service, reports 'in_progress' with no result yet
@@ -142,13 +217,20 @@ export class CodeReportAnalysisService {
   // called when the tool finishes successfully with the raw JSON result
   async completeAnalysis(
     id: string,
-    input: { result: unknown; summary?: unknown; gitInfo?: CodeReportGitInfo },
+    input: { result: unknown; gitInfo?: CodeReportGitInfo },
   ) {
     const analysis = await this.repository.findById(id);
     if (!analysis) {
       throw new Error('Analysis not found');
     }
+    return this.complete(analysis, input);
+  }
 
+  private async complete(
+    analysis: CodeReportAnalysisDomain,
+    input: { result: unknown; gitInfo?: CodeReportGitInfo },
+  ) {
+    const id = analysis.id;
     if (input.result === undefined || input.result === null) {
       throw new Error('Result is required to complete an analysis');
     }
@@ -159,11 +241,19 @@ export class CodeReportAnalysisService {
       input.result,
     );
     const gitInfo = this.resolveGitInfo(analysis.gitInfo, input.gitInfo, input.result);
+    // counts and compliance come from the result in memory: the row only keeps them, not the result
+    const summary = buildStoredSummary(input.result);
 
+    // result store first (one write, retention included); if it fails the analysis stays open
+    await this.results.put(
+      id,
+      { serviceId: analysis.serviceId, tool: analysis.tool },
+      input.result,
+      { keep: this.keepResults },
+    );
     await this.repository.update(id, {
       status: 'completed',
-      result: input.result,
-      summary: input.summary,
+      summary,
       securityPolicies,
       gitInfo,
       error: null,
@@ -171,7 +261,7 @@ export class CodeReportAnalysisService {
 
     await this.publishCompleted(
       { id, serviceId: analysis.serviceId, tool: analysis.tool, trigger: analysis.trigger },
-      input.result,
+      summary,
       gitInfo,
       securityPolicies,
     );
@@ -182,14 +272,13 @@ export class CodeReportAnalysisService {
   // events never break the write that already succeeded: failures are only logged
   private async publishCompleted(
     analysis: { id: string; serviceId: string; tool: string; trigger?: string | null },
-    result: unknown,
+    counts: StoredAnalysisSummary,
     gitInfo: CodeReportGitInfo | undefined,
     report: PolicyComplianceReport | null,
   ) {
     if (!this.events) return;
     try {
       const scope = await this.scopeForService(analysis.serviceId);
-      const counts = summarizeAnalysisResult(result);
 
       this.events.publish(
         'code_report.analysis.completed',
@@ -331,18 +420,29 @@ export class CodeReportAnalysisService {
     });
   }
 
-  // re-runs the policy evaluation over the latest stored analysis of each service
+  // re-runs the policy evaluation over the latest stored analysis of each service. Needs the raw
+  // results (one read of the store for all of them) and only writes the analyses whose report changed
   async revalidateLatestByServices(services: { id: string; tools?: string[] }[]) {
     let analysesUpdated = 0;
     const reports: { serviceId: string; report: PolicyComplianceReport }[] = [];
 
+    const latestByService = new Map<string, AnalysisJson[]>();
     for (const service of services) {
       const tools = service.tools?.length ? service.tools : ['trivy'];
       const latest = await this.getLatestByTool(service.id, tools);
+      latestByService.set(
+        service.id,
+        Object.values(latest).filter(
+          (analysis): analysis is AnalysisJson => analysis?.status === 'completed',
+        ),
+      );
+    }
+    await this.attachResults([...latestByService.values()].flat());
 
-      for (const analysis of Object.values(latest)) {
-        if (!analysis || analysis.status !== 'completed') continue;
-
+    for (const [serviceId, analyses] of latestByService) {
+      for (const analysis of analyses) {
+        // without its result (no longer kept) the compliance it already has is all there is
+        if (analysis.result === null) continue;
         const report = await this.evaluateSecurityPolicies(
           analysis.serviceId,
           analysis.tool,
@@ -350,9 +450,10 @@ export class CodeReportAnalysisService {
         );
         if (!report) continue;
 
+        reports.push({ serviceId, report });
+        if (JSON.stringify(report) === JSON.stringify(analysis.securityPolicies)) continue;
         await this.repository.update(analysis.id, { securityPolicies: report });
         analysesUpdated += 1;
-        reports.push({ serviceId: service.id, report });
       }
     }
 
@@ -422,17 +523,29 @@ export class CodeReportAnalysisService {
     }
   }
 
-  /** Sets `gitInfo.commit` on the open analyses among `ids` (the worker resolved HEAD). */
+  /**
+   * Sets `gitInfo.commit` on the open analyses among `ids` (the worker resolved HEAD): one write
+   * per distinct resulting `gitInfo` (normally one for the whole job), none when nothing changes.
+   */
   async setCommit(ids: string[], commit: string) {
     const open = await this.repository.findUnfinished(ids);
+    const groups = new Map<string, { gitInfo: CodeReportGitInfo; ids: string[] }>();
     for (const analysis of open) {
       if (analysis.gitInfo?.commit === commit) continue;
-      await this.repository.update(analysis.id, { gitInfo: { ...(analysis.gitInfo ?? {}), commit } });
+      const gitInfo = { ...(analysis.gitInfo ?? {}), commit };
+      const key = JSON.stringify(gitInfo);
+      const group = groups.get(key) ?? { gitInfo, ids: [] };
+      group.ids.push(analysis.id);
+      groups.set(key, group);
+    }
+    for (const group of groups.values()) {
+      await this.repository.updateMany(group.ids, { gitInfo: group.gitInfo });
     }
   }
 
   async deleteMany(ids: string[]) {
     await this.repository.deleteMany(ids);
+    await this.results.deleteMany(ids);
   }
 
   /** Startup: rows the queue owned that a restart left open can never finish. Returns how many. */
@@ -452,7 +565,7 @@ export class CodeReportAnalysisService {
    */
   async saveJobResult(
     analysisId: string,
-    input: { result: unknown; summary?: unknown; gitInfo?: CodeReportGitInfo },
+    input: { result: unknown; gitInfo?: CodeReportGitInfo },
   ) {
     const analysis = await this.repository.findById(analysisId);
     if (!analysis) throw new Error('Analysis not found');
@@ -462,7 +575,7 @@ export class CodeReportAnalysisService {
     if (analysis.status !== 'queued' && analysis.status !== 'in_progress') {
       throw new Error('Analysis is not open');
     }
-    return this.completeAnalysis(analysisId, input);
+    return this.complete(analysis, input);
   }
 
   async deleteAnalysis(id: string) {
@@ -471,13 +584,12 @@ export class CodeReportAnalysisService {
       throw new Error('Analysis not found');
     }
     await this.repository.deleteById(id);
+    await this.results.deleteMany([id]);
   }
 
   async deleteAllByService(serviceId: string) {
     const analyses = await this.repository.findByServiceId(serviceId);
-    for (const analysis of analyses) {
-      await this.repository.deleteById(analysis.id);
-    }
+    await this.deleteMany(analyses.map((analysis) => analysis.id));
   }
 
   // manual upload path: paste/drop an already-finished report, skips the in_progress step

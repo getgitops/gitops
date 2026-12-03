@@ -334,6 +334,8 @@ export class GitRepositoryService {
     );
     const seen = new Set<string>();
     const summary: SyncSummary = { added: 0, updated: 0, disconnected: 0, total: 0 };
+    // new repositories go in ONE write at the end, not one per repository
+    const created: Parameters<GitRepositoryRepositoryPort['createMany']>[0] = [];
 
     for (const repo of remote) {
       if (seen.has(repo.externalId)) continue;
@@ -342,7 +344,7 @@ export class GitRepositoryService {
       const current = known.get(repo.externalId);
 
       if (!current) {
-        await this.repositories.create({
+        created.push({
           id: this.generateId(),
           organizationId: connection.organizationId,
           connectionId: connection.id,
@@ -393,6 +395,8 @@ export class GitRepositoryService {
         summary.updated += 1;
       }
     }
+
+    await this.repositories.createMany(created);
 
     for (const [externalId, row] of known) {
       if (seen.has(externalId) || row.status === 'disconnected') continue;

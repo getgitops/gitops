@@ -210,7 +210,6 @@ export async function POST({ request, locals }) {
     } else if (status === 'completed') {
       await codeReportAnalysisService.completeAnalysis(body.analysisId, {
         result: body.result,
-        summary: undefined,
         gitInfo: normalizeGitInfo(body.gitInfo),
       });
     }

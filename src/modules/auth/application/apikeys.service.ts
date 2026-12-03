@@ -11,6 +11,12 @@ const log = createLogger('api-keys');
 
 const TOKEN_PREFIX = 'gvs_';
 const PREFIX_LENGTH = 10;
+/**
+ * `lastUsedAt` is only refreshed when it is older than this: every authenticated request used to
+ * rewrite the api_keys table (a CI run is several requests), for a timestamp the UI shows to the
+ * minute at most.
+ */
+export const LAST_USED_REFRESH_MS = 10 * 60_000;
 
 function hashApiKey(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -48,6 +54,12 @@ type UserLookup = {
   findById(id: string): Promise<{ disabled?: boolean; status?: string } | null>;
 };
 
+function isStaleUsage(lastUsedAt: string | null | undefined): boolean {
+  if (!lastUsedAt) return true;
+  const last = new Date(lastUsedAt).getTime();
+  return !Number.isFinite(last) || Date.now() - last >= LAST_USED_REFRESH_MS;
+}
+
 export class ApiKeysService {
   constructor(
     private readonly apiKeyRepository: ApiKeyRepository,
@@ -82,7 +94,7 @@ export class ApiKeysService {
     }
 
     const key = await this.apiKeyRepository.findValidByHash(hashApiKey(normalized));
-    if (key) {
+    if (key && isStaleUsage(key.lastUsedAt)) {
       await this.apiKeyRepository.touchLastUsed(key.id);
     }
     return key;

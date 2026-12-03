@@ -16,6 +16,8 @@ export interface GitRepositoryRepositoryPort {
   listByProjectId(projectId: string): Promise<GitRepositoryRow[]>;
   listByOrganization(organizationId: string): Promise<GitRepositoryRow[]>;
   create(row: GitRepositoryRow): Promise<void>;
+  /** all the rows in ONE GitDB write (a first sync lists dozens of repositories) */
+  createMany(rows: GitRepositoryRow[]): Promise<void>;
   update(id: string, changes: GitRepositoryChanges): Promise<void>;
 }
 
@@ -67,6 +69,11 @@ export class GitRepositoryRepository extends Repository implements GitRepository
 
   async create(row: GitRepositoryRow) {
     await this.db.insert(GitRepositoryEntity).values({ ...row });
+  }
+
+  async createMany(rows: GitRepositoryRow[]) {
+    if (rows.length === 0) return;
+    await this.db.insert(GitRepositoryEntity).values(rows.map((row) => ({ ...row })));
   }
 
   async update(id: string, changes: GitRepositoryChanges) {

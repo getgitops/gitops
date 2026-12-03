@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.11.1 — 2026-12-03
+
+- Rendimiento (#180): la salida bruta de Trivy, Syft y Gitleaks sale de `code_report_analyses` a
+  `code_report_analysis_results` (gzip + base64, unas 8 veces menos). Las listas, el dashboard y el
+  historial ya no la leen. Cada subida de CI ya no reescribe una tabla de cientos de MB, lo que
+  bloqueaba el servidor durante segundos.
+- Retención `CODE_REPORT_RESULTS_KEEP` (10 por defecto) de resultados brutos por servicio y
+  herramienta. Los análisis anteriores conservan su resumen. Repositorio GitDB opcional para
+  resultados: `CODE_REPORT_RESULTS_GITDB_*`. Migración automática al arrancar y script
+  `bun run code-report:migrate-results`.
+- Menos escrituras en GitDB: `api_keys.lastUsedAt` como mucho cada 10 min, los roles de cluster y el
+  snapshot de monitoring solo se escriben si cambian, y la sincronización de repositorios se hace en lote.
+
 ## 1.11.0 — 2026-12-03
 
 - Enlazar servicios existentes a repositorios de GitHub (#179): los servicios creados con el CLI o la

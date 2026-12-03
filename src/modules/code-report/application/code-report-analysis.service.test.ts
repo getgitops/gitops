@@ -4,6 +4,7 @@ import { RecordingEventBus } from '#lib/server/events/testing';
 import type { SecurityPolicy } from '#lib/code-report/security-policy';
 import { CodeReportAnalysisDomain } from '../domain/code-report-analysis.domain';
 import { CodeReportAnalysisService } from './code-report-analysis.service';
+import { InMemoryAnalysisResultStore } from '../infrastructure/analysis-results/in-memory-analysis-result-store';
 
 class FakeAnalysisRepository {
   rows = new Map<string, Record<string, unknown>>();
@@ -116,6 +117,7 @@ describe('CodeReportAnalysisService events', () => {
       {
         events,
         projects: { getProject: async () => ({ organization: { id: 'org-1' } }) },
+        results: new InMemoryAnalysisResultStore(),
       },
     );
   });
@@ -271,6 +273,7 @@ describe('CodeReportAnalysisService events', () => {
             throw new Error('bus down');
           },
         },
+        results: new InMemoryAnalysisResultStore(),
       },
     );
     const { id } = await throwing.startAnalysis({ serviceId: SERVICE.id, tool: 'trivy' });
@@ -311,7 +314,11 @@ describe('CodeReportAnalysisService queue analyses', () => {
       repository as never,
       { findById: async (id) => (id === SERVICE.id ? SERVICE : null) },
       { listByProject: async () => [] },
-      { events, projects: { getProject: async () => ({ organization: { id: 'org-1' } }) } },
+      {
+        events,
+        projects: { getProject: async () => ({ organization: { id: 'org-1' } }) },
+        results: new InMemoryAnalysisResultStore(),
+      },
     );
   });
 
@@ -354,8 +361,12 @@ describe('CodeReportAnalysisService queue analyses', () => {
   it('saveJobResult completes an open job analysis like the CLI report does', async () => {
     await service.createQueued([queued('a1')]);
     await service.markInProgress(['a1']);
-    const done = await service.saveJobResult('a1', { result: trivyResult, summary: { total: 3 } });
-    expect(done).toMatchObject({ status: 'completed', summary: { total: 3 }, trigger: 'push' });
+    const done = await service.saveJobResult('a1', { result: trivyResult });
+    expect(done).toMatchObject({
+      status: 'completed',
+      summary: { totalVulnerabilities: 3 },
+      trigger: 'push',
+    });
     expect(events.types()).toEqual(['code_report.analysis.completed']);
     // the second time the row is no longer open
     await expect(service.saveJobResult('a1', { result: trivyResult })).rejects.toThrow('not open');
