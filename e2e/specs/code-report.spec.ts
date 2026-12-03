@@ -152,18 +152,30 @@ test.describe('code report — deleting a service, real mutation', () => {
   // regression: deleting used to fail with "Project not found"
   test('project admin deletes a service and goes back to the list', async ({ page, loginAs }) => {
     await loginAs('projectAdmin');
+    // unique per run: a retry must not collide with the service a previous attempt created
+    const slug = `e2e-delete-${Date.now()}`;
     const create = await page.request.post(`${base}/services?/create`, {
-      form: { name: 'E2E Delete Me', slug: 'e2e-delete-me', tags: '' },
+      form: { name: `E2E Delete ${slug}`, slug, tags: '' },
     });
     expect((await create.json()).type).not.toBe('failure');
 
-    await page.goto(`${base}/services/e2e-delete-me`);
-    await page.getByRole('button', { name: 'Borrar servicio' }).click();
-    await page.getByRole('alertdialog').getByRole('textbox').fill('e2e-delete-me');
-    await page.getByRole('button', { name: 'Borrar servicio y análisis' }).click();
+    await page.goto(`${base}/services/${slug}`);
+    const dialog = page.getByRole('alertdialog');
+    // the click does nothing until the page is hydrated: repeat it until the dialog opens
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Borrar servicio', exact: true }).click();
+      await expect(dialog).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    const confirm = dialog.getByRole('button', { name: 'Borrar servicio y análisis' });
+    await expect(confirm).toBeDisabled();
+    // the confirmation asks for the slug
+    await dialog.getByRole('textbox').fill(slug);
+    await expect(confirm).toBeEnabled();
+    await confirm.click();
 
     await expect(page).toHaveURL(`${base}/services`);
     await expect(page.getByText('Project not found')).toHaveCount(0);
-    await expect(page.getByText('E2E Delete Me')).toHaveCount(0);
+    await expect(page.getByText(slug)).toHaveCount(0);
   });
+});
 });
