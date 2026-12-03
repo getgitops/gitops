@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildStoredSummary } from '#lib/code-report/analysis-summary';
 
 // grants per caller (`user:<id>` / `key:<id>`) and context key (`org:<id>` / `project:<id>`)
 const grants: Record<string, Record<string, string[]>> = {};
@@ -116,7 +117,14 @@ vi.mock('#modules/code-report', () => ({
     ) => v.critical * w.critical + v.high * w.high + v.medium * w.medium + v.low * w.low,
   },
   codeReportAnalysisService: {
-    getLatestByTool: async (serviceId: string) => ({ trivy: analyses[serviceId] ?? null }),
+    // the real service hands lists a stored `summary` and no raw result
+    getLatestByTool: async (serviceId: string) => ({
+      trivy: analyses[serviceId]
+        ? { ...analyses[serviceId], summary: buildStoredSummary(analyses[serviceId].result) }
+        : null,
+    }),
+    // attaches the raw result of the result store: the fixtures already carry it
+    attachResults: async () => {},
   },
 }));
 

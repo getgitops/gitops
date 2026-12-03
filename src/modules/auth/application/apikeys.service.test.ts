@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiKeysService } from './apikeys.service';
+import { ApiKeysService, LAST_USED_REFRESH_MS } from './apikeys.service';
 import { RecordingEventBus } from '#lib/server/events/testing';
 import type { ApiKeyView } from '../domain/entities';
 
@@ -107,6 +107,22 @@ describe('ApiKeysService', () => {
     await service.resolveApiKey('gvs_121212');
 
     expect(repository.touchLastUsed).toHaveBeenCalledWith('key-1');
+  });
+
+  it('does not rewrite lastUsedAt of a key used moments ago, but does once it is stale', async () => {
+    const recent = new Date(Date.now() - 60_000).toISOString();
+    const stale = new Date(Date.now() - LAST_USED_REFRESH_MS - 1_000).toISOString();
+    const repository = createRepositoryMock();
+    const service = new ApiKeysService(repository);
+
+    repository.findValidByHash.mockImplementation(async () => apiKey({ lastUsedAt: recent }));
+    await service.resolveApiKey('gvs_121212');
+    await service.resolveApiKey('gvs_121212');
+    expect(repository.touchLastUsed).not.toHaveBeenCalled();
+
+    repository.findValidByHash.mockImplementation(async () => apiKey({ lastUsedAt: stale }));
+    await service.resolveApiKey('gvs_121212');
+    expect(repository.touchLastUsed).toHaveBeenCalledTimes(1);
   });
 
   it('creates a user key with a hashed token and no project scope', async () => {

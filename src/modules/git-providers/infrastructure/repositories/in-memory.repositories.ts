@@ -93,6 +93,12 @@ export class InMemoryGitRepositoryRepository implements GitRepositoryRepositoryP
     this.rows.push(structuredClone(row));
   }
 
+  async createMany(rows: GitRepositoryRow[]) {
+    if (rows.length === 0) return;
+    this.writes += 1;
+    this.rows.push(...rows.map((row) => structuredClone(row)));
+  }
+
   async update(id: string, changes: GitRepositoryChanges) {
     this.writes += 1;
     this.rows = this.rows.map((row) =>

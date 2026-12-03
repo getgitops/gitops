@@ -149,6 +149,24 @@ describe('MonitoringRuntime', () => {
     });
   });
 
+  it('does not rewrite the snapshot of the hour in progress when nothing changed since the last flush', async () => {
+    const { runtime, store } = await setup();
+    runtime.record('monitor-1', outcome('up', T0));
+    await runtime.settle();
+
+    await runtime.flush();
+    expect(store.writes).toBe(1);
+    // idle monitors: the same snapshot again would be a delete + insert of identical bytes
+    await runtime.flush();
+    await runtime.flush();
+    expect(store.writes).toBe(1);
+
+    runtime.record('monitor-1', outcome('up', T0 + MIN));
+    await runtime.flush();
+    expect(store.writes).toBe(2);
+    expect(store.current[0]).toMatchObject({ total: 2 });
+  });
+
   it('restores open incidents and the hour in progress after a restart', async () => {
     const first = await setup();
     first.runtime.record('monitor-1', outcome('down', T0));

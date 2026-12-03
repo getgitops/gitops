@@ -1,17 +1,18 @@
 import type { EntityRow } from '@getgitops/gitdb';
-import { summarizeAnalysisResult, type AnalysisSummary } from '#lib/code-report/analysis-summary';
-import { CodeReportAnalysisDomain } from '../../domain/code-report-analysis.domain';
+import {
+  emptyAnalysisSummary,
+  type StoredAnalysisSummary,
+} from '#lib/code-report/analysis-summary';
+import { CodeReportAnalysisDomain, summaryOfRow } from '../../domain/code-report-analysis.domain';
 
 type Analysis = ReturnType<CodeReportAnalysisDomain['toJson']>;
 export type AnalysisHistoryEntry = Pick<Analysis, 'id' | 'tool' | 'status' | 'createdAt'> & {
   result: null;
-  visualizationSummary: AnalysisSummary;
+  /** counts of the analysis, from its stored summary: never from the raw result */
+  visualizationSummary: StoredAnalysisSummary;
 };
 
 export class ServiceAnalysisOverview {
-  // Immutable RAM snapshots keep summaries reusable; replaced snapshots can be garbage-collected.
-  private readonly summaries = new WeakMap<object, AnalysisSummary>();
-
   project(rows: readonly Readonly<EntityRow>[], serviceId: string) {
     const analyses = rows
       .filter((row) => row.serviceId === serviceId)
@@ -23,7 +24,8 @@ export class ServiceAnalysisOverview {
     for (const row of analyses) {
       const tool = String(row.tool).toLowerCase();
       if (latestAnalysis === null || !Object.hasOwn(latestByTool, tool)) {
-        const analysis = new CodeReportAnalysisDomain(row).toJson();
+        // a legacy row (result still inside) keeps it for the latest of each tool, as before
+        const analysis = new CodeReportAnalysisDomain(row).toJson({ withLegacyResult: true });
         latestAnalysis ??= analysis;
         if (!Object.hasOwn(latestByTool, tool)) {
           Object.defineProperty(latestByTool, tool, {
@@ -35,18 +37,13 @@ export class ServiceAnalysisOverview {
         }
       }
       if (row.status !== 'completed') continue;
-      let summary = this.summaries.get(row);
-      if (!summary) {
-        summary = summarizeAnalysisResult(row.result);
-        this.summaries.set(row, summary);
-      }
       history.push({
         id: String(row.id),
         tool: String(row.tool),
         status: 'completed',
         createdAt: new Date(String(row.createdAt)),
         result: null,
-        visualizationSummary: summary,
+        visualizationSummary: summaryOfRow(row) ?? emptyAnalysisSummary(),
       });
     }
 

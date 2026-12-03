@@ -108,6 +108,13 @@ describe('GitRepositoryService.syncConnection', () => {
     expect(fx.connections.rows[0].lastError).toBeNull();
   });
 
+  it('writes all the new repositories of a sync in ONE write', async () => {
+    fx.repositories.writes = 0;
+    await fx.service.syncConnection('conn-1');
+    expect(fx.repositories.rows).toHaveLength(2);
+    expect(fx.repositories.writes).toBe(1);
+  });
+
   it('updates the changed fields and writes only the rows that change', async () => {
     await fx.service.syncConnection('conn-1');
     fx.repositories.writes = 0;

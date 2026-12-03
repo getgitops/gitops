@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { createPageStore } from '#lib/page-store';
   import { ChevronLeft, ChevronRight, Clock, FileSearch, Search, X } from '@lucide/svelte';
-  import { summarizeAnalysisResult } from '#lib/code-report/analysis-summary';
+  import { emptyAnalysisSummary } from '#lib/code-report/analysis-summary';
   import CodeReportToolBadge from '#lib/components/code-report/CodeReportToolBadge.svelte';
   import { Select } from '#lib/components/ui';
   import { _, locale } from '#lib/i18n';
@@ -72,7 +72,7 @@
   // resumen y riesgo calculados una vez por análisis
   const rows = $derived(
     data.analyses.map((analysis) => {
-      const summary = summarizeAnalysisResult(analysis.result);
+      const summary = analysis.summary ?? emptyAnalysisSummary();
       const v = summary.vulnerabilities;
       const w = data.riskWeights;
       const score = v.critical * w.critical + v.high * w.high + v.medium * w.medium + v.low * w.low;

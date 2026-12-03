@@ -6,7 +6,7 @@ import {
   codeReportSecurityPolicyService,
   codeReportService,
 } from '#modules/code-report';
-import { extractSecrets, summarizeAnalysisResult } from '#lib/code-report/analysis-summary';
+import { emptyAnalysisSummary } from '#lib/code-report/analysis-summary';
 import { summarizeCves } from '#lib/code-report/cve-aggregation';
 import { riskLevel } from '#lib/code-report/severity-ui';
 import type { PolicyComplianceReport } from '#lib/code-report/policy-evaluation';
@@ -53,10 +53,10 @@ export async function load({ parent, locals }) {
       const trivyAnalysis = latest.trivy?.status === 'completed' ? latest.trivy : null;
       const gitleaksAnalysis = latest.gitleaks?.status === 'completed' ? latest.gitleaks : null;
 
-      const summary = trivyAnalysis
-        ? summarizeAnalysisResult(trivyAnalysis.result)
-        : summarizeAnalysisResult(null);
-      const exposedSecrets = gitleaksAnalysis ? extractSecrets(gitleaksAnalysis.result).length : 0;
+      // counts from the stored summaries: the dashboard never loads raw results (only the CVE
+      // aggregation below reads them, from the result store)
+      const summary = trivyAnalysis?.summary ?? emptyAnalysisSummary();
+      const exposedSecrets = gitleaksAnalysis?.summary?.secrets ?? 0;
 
       // compliance was evaluated and stored when the analysis completed
       const report = mergeComplianceReports([
@@ -231,7 +231,7 @@ export async function load({ parent, locals }) {
       serviceName: serviceById.get(analysis.serviceId)?.name ?? null,
       critical:
         analysis.tool === 'trivy' && analysis.status === 'completed'
-          ? summarizeAnalysisResult(analysis.result).vulnerabilities.critical
+          ? (analysis.summary?.vulnerabilities.critical ?? 0)
           : null,
     }));
 

@@ -5,6 +5,7 @@ import {
   type CodeReportGitInfo,
 } from '../../domain/code-report-analysis.domain';
 import { CodeReportAnalysisEntity } from '#lib/database/schemas';
+import type { StoredAnalysisSummary } from '#lib/code-report/analysis-summary';
 import { ServiceAnalysisOverview } from './service-analysis-overview';
 
 // a GitDB row predicate (`where` takes `{ kind, test, debug }`, not a bare function)
@@ -22,8 +23,7 @@ const OPEN_STATUSES: readonly string[] = ['queued', 'in_progress'];
 
 type AnalysisChanges = {
   status?: CodeReportAnalysisStatus;
-  result?: unknown;
-  summary?: unknown;
+  summary?: StoredAnalysisSummary;
   securityPolicies?: unknown;
   error?: string | null;
   gitInfo?: CodeReportGitInfo;

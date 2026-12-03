@@ -131,6 +131,8 @@ export class MonitoringRuntime implements MonitoringTransport {
   private pendingHours: HourRow[] = [];
   private writes: Promise<void> = Promise.resolve();
   private flushing: Promise<void> | null = null;
+  /** the snapshot of the hour in progress as last written: an identical one is not written again */
+  private lastFlushedCurrent: string | null = null;
   private timers: ReturnType<typeof setInterval>[] = [];
   private soonFlush: ReturnType<typeof setTimeout> | null = null;
   private started: Promise<void> | null = null;
@@ -511,7 +513,14 @@ export class MonitoringRuntime implements MonitoringTransport {
       try {
         await this.writes;
         await this.deps.store.saveHours(hours);
-        await this.deps.store.replaceCurrent(current);
+        // replaceCurrent is a delete plus an insert of the whole snapshot: when nothing changed
+        // since the last flush (idle monitors) it would rewrite the same bytes, a commit for nothing
+        const snapshot = JSON.stringify(current);
+        if (snapshot !== this.lastFlushedCurrent) {
+          this.lastFlushedCurrent = null;
+          await this.deps.store.replaceCurrent(current);
+          this.lastFlushedCurrent = snapshot;
+        }
         this.deps.logger.debug(
           { hours: hours.length, current: current.length },
           '[monitoring] flushed',

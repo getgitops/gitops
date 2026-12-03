@@ -1134,7 +1134,8 @@
       "vulnerabilities": "vulnerabilities",
       "backToServices": "Back to services",
       "backToHistory": "Back to history",
-      "reportViewed": "Viewed report"
+      "reportViewed": "Viewed report",
+      "resultExpired": "The detailed result of this analysis is no longer kept. Only its summary is shown."
     },
     "securityPolicy": {
       "title": "Security Policies",

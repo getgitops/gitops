@@ -12,7 +12,7 @@ export async function load({ parent, params, locals }) {
     }))
   )
     throw error(403, 'Forbidden');
-  const analysis = await codeReportAnalysisService.getById(params.analysisID);
+  const analysis = await codeReportAnalysisService.getDetail(params.analysisID);
   const services = await codeReportService.listByProject(project.id);
   const service = services.find((item) => item.id === analysis.serviceId);
   if (!service) throw error(404, 'Analysis not found');
@@ -24,7 +24,6 @@ export async function load({ parent, params, locals }) {
     analysis,
     riskWeights,
     // solo resúmenes: la gráfica de evolución no necesita el resultado completo de cada análisis
-    analysisHistory: (await codeReportAnalysisService.getServiceOverview(service.id))
-      .analysisHistory,
+    analysisHistory: await codeReportAnalysisService.getAnalysisHistory(service.id),
   };
 }

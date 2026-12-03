@@ -3,7 +3,7 @@ import { cancanService } from '#modules/auth';
 import { codeReportAnalysisService, codeReportService } from '#modules/code-report';
 import { monitorService, monitoringRuntime } from '#modules/monitoring';
 import { vaultService } from '#modules/vault';
-import { extractSecrets, summarizeAnalysisResult } from '#lib/code-report/analysis-summary';
+import { emptyAnalysisSummary } from '#lib/code-report/analysis-summary';
 import { riskLevel, type RiskLevel } from '#lib/code-report/severity-ui';
 
 /**
@@ -73,7 +73,7 @@ async function loadCodeReport(projectId: string) {
     .map((analysis) => ({
       serviceId: analysis.serviceId,
       at: toTime(analysis.createdAt),
-      severity: summarizeAnalysisResult(analysis.result).vulnerabilities as Severity,
+      severity: (analysis.summary ?? emptyAnalysisSummary()).vulnerabilities as Severity,
     }))
     .sort((left, right) => left.at - right.at);
 
@@ -83,7 +83,7 @@ async function loadCodeReport(projectId: string) {
   const latestSecrets = new Map<string, number>();
   for (const analysis of [...analyses].reverse()) {
     if (analysis.tool === 'gitleaks' && analysis.status === 'completed') {
-      latestSecrets.set(analysis.serviceId, extractSecrets(analysis.result).length);
+      latestSecrets.set(analysis.serviceId, analysis.summary?.secrets ?? 0);
     }
   }
 
@@ -164,7 +164,7 @@ async function loadCodeReport(projectId: string) {
         serviceName: service?.name ?? null,
         critical:
           analysis.tool === 'trivy' && analysis.status === 'completed'
-            ? summarizeAnalysisResult(analysis.result).vulnerabilities.critical
+            ? (analysis.summary?.vulnerabilities.critical ?? 0)
             : null,
       };
     }),
