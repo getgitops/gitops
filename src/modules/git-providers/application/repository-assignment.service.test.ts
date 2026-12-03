@@ -17,6 +17,9 @@ class FakeServices implements ServiceGateway {
   async find(id: string) {
     return this.rows.find((row) => row.id === id) ?? null;
   }
+  async listByProject(projectId: string) {
+    return this.rows.filter((row) => row.projectId === projectId);
+  }
   normalizeSlug(value: string) {
     return value
       .trim()
@@ -289,8 +292,15 @@ describe('RepositoryAssignmentService', () => {
       actorUserId: 'u',
       serviceId: 'svc-own',
     });
-    expect(result.created).toEqual([
-      { repositoryId: 'a', serviceId: 'svc-own', slug: 'legacy', slugAdjusted: false, analysisQueued: false },
+    expect(result.created).toEqual([]);
+    expect(result.linked).toEqual([
+      {
+        repositoryId: 'a',
+        serviceId: 'svc-own',
+        slug: 'legacy',
+        name: 'legacy',
+        analysisQueued: false,
+      },
     ]);
     expect(fx.services.rows.find((s) => s.id === 'svc-own')?.source).toMatchObject({
       repositoryId: 'a',
@@ -375,6 +385,238 @@ describe('RepositoryAssignmentService', () => {
     expect(fx.events.ofType('git_provider.repository.assigned')[0].payload.serviceId).toBe(
       'svc-linked',
     );
+  });
+
+  describe('linking by name when adding repositories', () => {
+    const service = (extra: Partial<ServiceRef> = {}): ServiceRef => ({
+      id: 'svc-cli',
+      projectId: 'project-1',
+      slug: 'api',
+      name: 'api',
+      source: null,
+      ...extra,
+    });
+
+    it('links the repository to the service of the project without source with the same slug', async () => {
+      fx.services.rows.push(service({ name: 'API Gateway (legacy)' }));
+      const result = await fx.service.assignToProject({
+        projectId: 'project-1',
+        repositoryIds: ['a', 'b'],
+        actorUserId: 'u',
+      });
+
+      expect(result.linked).toEqual([
+        {
+          repositoryId: 'a',
+          serviceId: 'svc-cli',
+          slug: 'api',
+          name: 'API Gateway (legacy)',
+          analysisQueued: false,
+        },
+      ]);
+      expect(result.created.map((entry) => entry.slug)).toEqual(['web']);
+      expect(fx.services.rows.filter((entry) => entry.slug.startsWith('api'))).toHaveLength(1);
+      expect(fx.services.rows.find((entry) => entry.id === 'svc-cli')).toMatchObject({
+        name: 'API Gateway (legacy)',
+        source: { repositoryId: 'a' },
+      });
+      expect(row('a')).toMatchObject({
+        status: 'assigned',
+        projectId: 'project-1',
+        serviceId: 'svc-cli',
+      });
+      expect(fx.events.ofType('git_provider.repository.assigned')).toHaveLength(2);
+      expect(fx.onAssigned).toHaveBeenCalledWith(
+        expect.objectContaining({ serviceId: 'svc-cli', repositoryId: 'a' }),
+      );
+    });
+
+    it('falls back to the service name normalized to a slug', async () => {
+      fx.services.rows.push(service({ slug: 'legacy-api', name: 'Api' }));
+      const result = await fx.service.assignToProject({
+        projectId: 'project-1',
+        repositoryIds: ['a'],
+        actorUserId: 'u',
+      });
+      expect(result.linked.map((entry) => entry.serviceId)).toEqual(['svc-cli']);
+      expect(result.created).toEqual([]);
+    });
+
+    it('does not link by name when two services match', async () => {
+      fx.services.rows.push(
+        service({ id: 's1', slug: 'one', name: 'Api' }),
+        service({ id: 's2', slug: 'two', name: 'api' }),
+      );
+      const result = await fx.service.assignToProject({
+        projectId: 'project-1',
+        repositoryIds: ['a'],
+        actorUserId: 'u',
+      });
+      expect(result.linked).toEqual([]);
+      expect(result.created.map((entry) => entry.slug)).toEqual(['api']);
+    });
+
+    it('creates a new service with a suffix when the matching one already has a source', async () => {
+      fx.services.rows.push(
+        service({ source: { provider: 'github', connectionId: 'conn-1', repositoryId: 'z' } }),
+      );
+      const result = await fx.service.assignToProject({
+        projectId: 'project-1',
+        repositoryIds: ['a'],
+        actorUserId: 'u',
+      });
+      expect(result.linked).toEqual([]);
+      expect(result.created).toMatchObject([{ slug: 'api-2', slugAdjusted: true }]);
+      expect(fx.services.rows.find((entry) => entry.id === 'svc-cli')?.source).toMatchObject({
+        repositoryId: 'z',
+      });
+    });
+
+    it('does not take a service of another project (the slug is global): new service with suffix', async () => {
+      fx.services.rows.push(service({ projectId: 'project-2' }));
+      const result = await fx.service.assignToProject({
+        projectId: 'project-1',
+        repositoryIds: ['a'],
+        actorUserId: 'u',
+      });
+      expect(result.linked).toEqual([]);
+      expect(result.created).toMatchObject([{ slug: 'api-2' }]);
+      expect(fx.services.rows.find((entry) => entry.id === 'svc-cli')?.source).toBeNull();
+    });
+
+    it('links only one repository when two share the name', async () => {
+      fx.services.rows.push(service());
+      const result = await fx.service.assignToProject({
+        projectId: 'project-1',
+        repositoryIds: ['a', 'c'],
+        actorUserId: 'u',
+      });
+      expect(result.linked.map((entry) => entry.repositoryId)).toEqual(['a']);
+      expect(result.created).toMatchObject([{ repositoryId: 'c', slug: 'api-2' }]);
+    });
+  });
+
+  describe('linkExistingService', () => {
+    const cli = (extra: Partial<ServiceRef> = {}): ServiceRef => ({
+      id: 'svc-cli',
+      projectId: 'project-1',
+      slug: 'backend',
+      name: 'Backend',
+      source: null,
+      ...extra,
+    });
+
+    it('sets the source, assigns the repository, keeps name and slug and queues the analysis', async () => {
+      fx.services.rows.push(cli());
+      fx.onAssigned.mockResolvedValue(true);
+
+      const result = await fx.service.linkExistingService('project-1', 'svc-cli', 'a', 'user-1');
+
+      expect(result).toEqual({
+        repositoryId: 'a',
+        serviceId: 'svc-cli',
+        slug: 'backend',
+        name: 'Backend',
+        analysisQueued: true,
+      });
+      expect(fx.services.rows.find((entry) => entry.id === 'svc-cli')).toMatchObject({
+        slug: 'backend',
+        name: 'Backend',
+        source: { provider: 'github', connectionId: 'conn-1', repositoryId: 'a' },
+      });
+      expect(row('a')).toMatchObject({
+        status: 'assigned',
+        projectId: 'project-1',
+        serviceId: 'svc-cli',
+      });
+      expect(fx.onAssigned).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          projectId: 'project-1',
+          serviceId: 'svc-cli',
+          repositoryId: 'a',
+        }),
+      );
+      expect(fx.events.ofType('git_provider.repository.assigned')[0]).toMatchObject({
+        scope: { organizationId: 'org-1', projectId: 'project-1' },
+        payload: { repositoryId: 'a', serviceId: 'svc-cli', projectId: 'project-1' },
+      });
+    });
+
+    it('refuses a service that already has a source', async () => {
+      fx.services.rows.push(
+        cli({ source: { provider: 'github', connectionId: 'conn-1', repositoryId: 'z' } }),
+      );
+      await expect(
+        fx.service.linkExistingService('project-1', 'svc-cli', 'a', 'u'),
+      ).rejects.toMatchObject({ code: 'service_has_source' });
+      expect(row('a').status).toBe('available');
+      expect(fx.events.events).toEqual([]);
+    });
+
+    it('refuses a service of another project or a missing one', async () => {
+      fx.services.rows.push(cli({ projectId: 'project-2' }));
+      await expect(
+        fx.service.linkExistingService('project-1', 'svc-cli', 'a', 'u'),
+      ).rejects.toMatchObject({ code: 'service_not_found' });
+      await expect(
+        fx.service.linkExistingService('project-1', 'nope', 'a', 'u'),
+      ).rejects.toMatchObject({ code: 'service_not_found' });
+    });
+
+    it.each([
+      ['assigned to another project', 'f'],
+      ['of a suspended connection', 'g'],
+    ])('refuses a repository %s', async (_label, repositoryId) => {
+      fx.services.rows.push(cli());
+      await expect(
+        fx.service.linkExistingService('project-1', 'svc-cli', repositoryId, 'u'),
+      ).rejects.toMatchObject({ code: 'repository_unavailable' });
+      expect(fx.services.rows.find((entry) => entry.id === 'svc-cli')?.source).toBeNull();
+      expect(fx.onAssigned).not.toHaveBeenCalled();
+    });
+
+    it('treats a repository of another organization as missing', async () => {
+      fx.services.rows.push(cli());
+      await expect(
+        fx.service.linkExistingService('project-1', 'svc-cli', 'e', 'u'),
+      ).rejects.toMatchObject({ code: 'not_found' });
+      await expect(
+        fx.service.linkExistingService('nope', 'svc-cli', 'a', 'u'),
+      ).rejects.toMatchObject({ code: 'project_not_found' });
+    });
+
+    it('lets only one of two concurrent requests win', async () => {
+      fx.services.rows.push(cli(), cli({ id: 'svc-2', slug: 'second', name: 'Second' }));
+      const [first, second, third] = await Promise.allSettled([
+        fx.service.linkExistingService('project-1', 'svc-cli', 'a', 'u'),
+        // same repository, other service
+        fx.service.linkExistingService('project-1', 'svc-2', 'a', 'u'),
+        // same service, other repository
+        fx.service.linkExistingService('project-1', 'svc-cli', 'b', 'u'),
+      ]);
+      expect(first.status).toBe('fulfilled');
+      expect(second).toMatchObject({
+        status: 'rejected',
+        reason: { code: 'repository_unavailable' },
+      });
+      expect(third).toMatchObject({ status: 'rejected', reason: { code: 'service_has_source' } });
+      expect(row('a').serviceId).toBe('svc-cli');
+      expect(row('b').status).toBe('available');
+      expect(fx.services.rows.find((entry) => entry.id === 'svc-2')?.source).toBeNull();
+    });
+
+    it('undoes the source when the catalog row cannot be written', async () => {
+      fx.services.rows.push(cli());
+      const update = vi
+        .spyOn(fx.repositories, 'update')
+        .mockRejectedValueOnce(new Error('disk failure'));
+      await expect(
+        fx.service.linkExistingService('project-1', 'svc-cli', 'a', 'u'),
+      ).rejects.toThrow('disk failure');
+      update.mockRestore();
+      expect(fx.services.rows.find((entry) => entry.id === 'svc-cli')?.source).toBeNull();
+      expect(row('a').status).toBe('available');
+    });
   });
 
   it('publishes nothing when the assignment fails', async () => {

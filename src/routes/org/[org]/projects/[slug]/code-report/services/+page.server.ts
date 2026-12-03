@@ -3,6 +3,7 @@ import { codeReportService, codeReportAnalysisService } from '#modules/code-repo
 import { projectService } from '#modules/projects';
 import { cancanService } from '#modules/auth';
 import {
+  findServiceForRepository,
   analysisWorkersEnabled,
   readGithubAppConfig,
   gitConnectionService,
@@ -53,6 +54,7 @@ export async function load({ parent, locals }) {
     locals,
     organizationId,
     projectId: project.id,
+    services,
     canRead: canReadRepositories,
     canAdd: canAddRepositories,
   });
@@ -107,6 +109,8 @@ async function loadRepositories(input: {
   locals: App.Locals;
   organizationId: string | undefined;
   projectId: string;
+  /** the project's services: those without `source` are what a repository can be linked to */
+  services: { slug: string; name: string; source: unknown }[];
   canRead: boolean;
   canAdd: boolean;
 }) {
@@ -118,6 +122,7 @@ async function loadRepositories(input: {
       fullName: string;
       private: boolean;
       defaultBranch: string;
+      linkTarget: { name: string; slug: string } | null;
     }[],
     connections: [] as { id: string; name: string }[],
     canReadIntegrations: false,
@@ -158,13 +163,22 @@ async function loadRepositories(input: {
   ]);
   return {
     byService,
-    available: available.map((row) => ({
-      id: row.id,
-      connectionId: row.connectionId,
-      fullName: row.fullName,
-      private: row.private,
-      defaultBranch: row.defaultBranch,
-    })),
+    available: available.map((row) => {
+      // adding it links it to this service instead of creating another one (same rule as `assignToProject`)
+      const target = findServiceForRepository(
+        (value) => codeReportService.normalizeSlug(value),
+        row.name,
+        input.services,
+      );
+      return {
+        id: row.id,
+        connectionId: row.connectionId,
+        fullName: row.fullName,
+        private: row.private,
+        defaultBranch: row.defaultBranch,
+        linkTarget: target ? { name: target.name, slug: target.slug } : null,
+      };
+    }),
     connections: connections
       .filter((connection) => connection.status !== 'removed')
       .map((connection) => ({ id: connection.id, name: connection.name })),

@@ -11,11 +11,18 @@ const mocks = vi.hoisted(() => ({
   repository: vi.fn(),
   defaults: vi.fn(),
   effective: vi.fn(),
+  canRepositories: vi.fn(),
+  available: vi.fn(),
 }));
 vi.mock('#modules/code-report', () => ({
   codeReportService: {
     getByProjectIdAndSlug: mocks.service,
     getRiskWeightsByProjectId: mocks.weights,
+    normalizeSlug: (value: string) =>
+      value
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-'),
   },
   codeReportAnalysisService: { getServiceOverview: mocks.overview, listRunRows: mocks.runRows },
 }));
@@ -26,14 +33,21 @@ vi.mock('#modules/git-providers', () => ({
     effectiveForService: mocks.effective,
   },
   gitRepositoryService: { findByService: mocks.repository },
-  gitConnectionService: { listByOrganization: async () => [] },
-  repositoryAssignmentService: {},
+  gitConnectionService: {
+    listByOrganization: async () => [{ id: 'conn', name: 'acme', status: 'active' }],
+  },
+  repositoryAssignmentService: { listAvailableForProject: mocks.available },
+  suggestRepositoryForService: (
+    normalize: (value: string) => string,
+    service: { slug: string },
+    repositories: { name: string }[],
+  ) => repositories.find((repository) => normalize(repository.name) === service.slug) ?? null,
   manualAnalysisService: {},
   analysisWorkersEnabled: () => true,
 }));
 vi.mock('#lib/server/git-connections', () => ({
   canManageConnections: mocks.orgRead,
-  canManageProjectRepositories: async () => false,
+  canManageProjectRepositories: mocks.canRepositories,
   repositoryErrorCode: (error: unknown) => {
     throw error;
   },
@@ -58,6 +72,8 @@ beforeEach(() => {
   mocks.permission.mockResolvedValue(true);
   mocks.orgRead.mockResolvedValue(true);
   mocks.repository.mockResolvedValue(null);
+  mocks.canRepositories.mockResolvedValue(false);
+  mocks.available.mockResolvedValue([]);
   mocks.defaults.mockResolvedValue({ branches: [], tools: ['trivy'] });
   mocks.effective.mockResolvedValue({
     autoAnalyze: true,
@@ -121,6 +137,48 @@ describe('service detail loader', () => {
     const result = await load(event());
     expect(result.analysis).toBeNull();
     expect(mocks.defaults).not.toHaveBeenCalled();
+  });
+
+  it('offers the available repositories and a suggestion to a service without a source', async () => {
+    mocks.service.mockResolvedValue({ id: 'service', slug: 'api', name: 'API', tools: [] });
+    mocks.canRepositories.mockResolvedValue(true);
+    mocks.available.mockResolvedValue([
+      {
+        id: 'r1',
+        connectionId: 'conn',
+        fullName: 'acme/web',
+        name: 'web',
+        private: true,
+        defaultBranch: 'main',
+      },
+      {
+        id: 'r2',
+        connectionId: 'conn',
+        fullName: 'acme/api',
+        name: 'api',
+        private: false,
+        defaultBranch: 'dev',
+      },
+    ]);
+    const result = await load(event());
+    expect(mocks.available).toHaveBeenCalledWith('org', 'project');
+    expect(result.linking).toMatchObject({
+      canLink: true,
+      suggestedId: 'r2',
+      connections: [{ id: 'conn', name: 'acme' }],
+    });
+    expect(result.linking?.repositories.map((repository) => repository.id)).toEqual(['r1', 'r2']);
+  });
+
+  it('is read-only without the repositories permission and has no linking for connected services', async () => {
+    mocks.service.mockResolvedValue({ id: 'service', slug: 'api', name: 'API', tools: [] });
+    const readOnly = await load(event());
+    expect(readOnly.linking).toMatchObject({ canLink: false, repositories: [], suggestedId: null });
+    expect(mocks.available).not.toHaveBeenCalled();
+
+    mocks.service.mockResolvedValue({ id: 'service', tools: [], source: { type: 'repository' } });
+    mocks.repository.mockResolvedValue({ id: 'repo', defaultBranch: 'main', status: 'active' });
+    expect((await load(event())).linking).toBeNull();
   });
 
   it('exposes effective settings, the repository default branch and the requested tab', async () => {

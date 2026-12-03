@@ -54,6 +54,17 @@ A repository removed from a connection, deleted, or belonging to a removed conne
 `code_report_services.slug` is globally unique, so services created from repositories get a
 numeric suffix on collision (`api`, `api-2`…).
 
+### Linking repositories to services that already exist
+
+A service created by the CLI (no `source`) can be connected later: `linkExistingService` (service
+settings tab, `project:codereport:repositories:create`) sets its `source` and assigns the
+repository without touching its slug, name or analyses. Adding repositories to a project does the
+same on its own when a service **of that project** without `source` matches the repository name:
+first by slug (`normalizeServiceSlug(repo)`), then by the service name normalized to a slug (only
+if exactly one matches). A match that already has a `source`, or lives in another project, is not
+reused: the repository gets a new service with a suffix. `AssignResult` reports `created` and
+`linked` separately.
+
 ### GitHub App, not OAuth App
 
 A GitHub App gives per-installation permissions chosen by the customer, webhooks for every

@@ -2,6 +2,7 @@ import type { GitProviderId } from '../domain/git-provider';
 import { createLogger } from '#lib/server/logger';
 import { publishAfterWrite } from '#lib/server/events';
 import { GitRepositoryError, type GitRepositoryRow } from '../domain/git-repository.domain';
+import { findServiceForRepository, repositorySlug } from '../domain/service-match';
 import type { GitConnectionRepositoryPort } from '../infrastructure/repositories/git-connection.repository';
 import type { GitRepositoryRepositoryPort } from '../infrastructure/repositories/git-repository.repository';
 import type { ProjectGateway, ProjectRef, ServiceGateway } from './ports';
@@ -28,7 +29,18 @@ export type AssignInput = {
   serviceId?: string;
 };
 
+/** A repository linked to a service that already existed (it had no `source`). */
+export type LinkedService = {
+  repositoryId: string;
+  serviceId: string;
+  slug: string;
+  name: string;
+  /** the initial analysis was queued (false: workers off, automatic analysis off, queue full…) */
+  analysisQueued: boolean;
+};
+
 export type AssignResult = {
+  /** repositories for which a new service was created */
   created: {
     repositoryId: string;
     serviceId: string;
@@ -37,7 +49,18 @@ export type AssignResult = {
     /** the initial analysis was queued (false: workers off, automatic analysis off, queue full…) */
     analysisQueued: boolean;
   }[];
+  /**
+   * Repositories linked to an existing service of the project without `source` whose slug (or
+   * name) matches the repository's: no duplicate service is created for them.
+   */
+  linked: LinkedService[];
   failed: { repositoryId: string; code: string }[];
+};
+
+type Done = {
+  repository: GitRepositoryRow;
+  service: { serviceId: string; slug: string; name: string; slugAdjusted: boolean };
+  kind: 'created' | 'linked';
 };
 
 const MAX_SLUG_ATTEMPTS = 1000;
@@ -86,6 +109,34 @@ export class RepositoryAssignmentService {
   }
 
   /**
+   * Connects a service created from the CLI (no `source`) to a repository of the catalog. Name,
+   * slug and analyses of the service stay as they are; the initial analysis is queued like for a
+   * new assignment. Throws a `GitRepositoryError` (`service_not_found`, `service_has_source`,
+   * `not_found`, `repository_unavailable`…).
+   */
+  linkExistingService(
+    projectId: string,
+    serviceId: string,
+    repositoryId: string,
+    _actorUserId: string,
+  ): Promise<LinkedService> {
+    return this.exclusive(async () => {
+      const project = await this.projects.find(projectId);
+      if (!project) throw new GitRepositoryError('project_not_found');
+      const service = await this.services.find(serviceId);
+      if (!service || service.projectId !== project.id) {
+        throw new GitRepositoryError('service_not_found');
+      }
+      if (service.source) throw new GitRepositoryError('service_has_source');
+      const repository = await this.takeable(project, repositoryId, 'repository_unavailable');
+      const done = await this.linkService(project, repository, service);
+      const analysisQueued = await this.afterAssigned(project, done);
+      const { serviceId: id, slug, name } = done.service;
+      return { repositoryId, serviceId: id, slug, name, analysisQueued };
+    });
+  }
+
+  /**
    * The repository goes back to `available` (a disconnected one stays disconnected). The service
    * is deleted with `deleteService`, otherwise it only loses its `source`.
    */
@@ -126,7 +177,7 @@ export class RepositoryAssignmentService {
   private async assign(input: AssignInput): Promise<AssignResult> {
     const project = await this.projects.find(input.projectId);
     if (!project) throw new GitRepositoryError('project_not_found');
-    const result: AssignResult = { created: [], failed: [] };
+    const result: AssignResult = { created: [], linked: [], failed: [] };
 
     const ids = [...new Set(input.repositoryIds)];
     if (input.serviceId && ids.length !== 1) throw new GitRepositoryError('invalid_request');
@@ -136,19 +187,13 @@ export class RepositoryAssignmentService {
         const done = input.serviceId
           ? await this.link(project, repositoryId, input.serviceId)
           : await this.create(project, repositoryId);
-        await publishAfterWrite(
-          this.events,
-          log,
-          'git_provider.repository.assigned',
-          repositoryPayload({
-            ...done.repository,
-            projectId: project.id,
-            serviceId: done.service.serviceId,
-          }),
-          { organizationId: done.repository.organizationId, projectId: project.id },
-        );
-        const analysisQueued = await this.notify(done.repository, project, done.service.serviceId);
-        result.created.push({ repositoryId, ...done.service, analysisQueued });
+        const analysisQueued = await this.afterAssigned(project, done);
+        const { serviceId, slug, name, slugAdjusted } = done.service;
+        if (done.kind === 'linked') {
+          result.linked.push({ repositoryId, serviceId, slug, name, analysisQueued });
+        } else {
+          result.created.push({ repositoryId, serviceId, slug, slugAdjusted, analysisQueued });
+        }
       } catch (error) {
         if (error instanceof GitRepositoryError) {
           result.failed.push({ repositoryId, code: error.code });
@@ -165,23 +210,35 @@ export class RepositoryAssignmentService {
   }
 
   /** The repository, if it can be taken by `project` right now. */
-  private async takeable(project: ProjectRef, repositoryId: string): Promise<GitRepositoryRow> {
+  private async takeable(
+    project: ProjectRef,
+    repositoryId: string,
+    unavailable: 'not_available' | 'repository_unavailable' = 'not_available',
+  ): Promise<GitRepositoryRow> {
     const repository = await this.repositories.findById(repositoryId);
     // another organization's repository looks like a missing one
     if (!repository || repository.organizationId !== project.organizationId) {
       throw new GitRepositoryError('not_found');
     }
-    if (repository.status !== 'available') throw new GitRepositoryError('not_available');
+    if (repository.status !== 'available') throw new GitRepositoryError(unavailable);
     const connection = await this.connections.findById(repository.connectionId);
     if (!connection || connection.status !== 'active') {
-      throw new GitRepositoryError('not_available');
+      throw new GitRepositoryError(unavailable);
     }
     return repository;
   }
 
-  private async create(project: ProjectRef, repositoryId: string) {
+  private async create(project: ProjectRef, repositoryId: string): Promise<Done> {
     const repository = await this.takeable(project, repositoryId);
-    const base = this.services.normalizeSlug(repository.name) || 'repository';
+    const base = repositorySlug((value) => this.services.normalizeSlug(value), repository.name);
+
+    // a service of this project without `source` with the repository's name: link, do not duplicate
+    const match = findServiceForRepository(
+      (value) => this.services.normalizeSlug(value),
+      repository.name,
+      await this.services.listByProject(project.id),
+    );
+    if (match) return this.linkService(project, repository, match);
 
     let slug = base;
     for (let attempt = 2; await this.services.slugTaken(slug); attempt += 1) {
@@ -204,32 +261,69 @@ export class RepositoryAssignmentService {
     });
     await this.markAssigned(repository, project, service.id);
     return {
+      kind: 'created',
       repository,
       service: {
         serviceId: service.id,
         slug: service.slug,
+        name: repository.name,
         slugAdjusted: service.slug !== base,
       },
     };
   }
 
-  private async link(project: ProjectRef, repositoryId: string, serviceId: string) {
+  private async link(project: ProjectRef, repositoryId: string, serviceId: string): Promise<Done> {
     const repository = await this.takeable(project, repositoryId);
     const service = await this.services.find(serviceId);
     if (!service || service.projectId !== project.id)
       throw new GitRepositoryError('service_not_found');
     if (service.source) throw new GitRepositoryError('service_linked');
+    return this.linkService(project, repository, service);
+  }
 
+  /** Writes `source` on the service and the assignment on the repository; undone if the second fails. */
+  private async linkService(
+    project: ProjectRef,
+    repository: GitRepositoryRow,
+    service: { id: string; slug: string; name: string },
+  ): Promise<Done> {
     await this.services.setSource(service.id, {
       provider: repository.provider,
       connectionId: repository.connectionId,
       repositoryId: repository.id,
     });
-    await this.markAssigned(repository, project, service.id);
+    try {
+      await this.markAssigned(repository, project, service.id);
+    } catch (error) {
+      await this.services.setSource(service.id, null).catch(() => undefined);
+      throw error;
+    }
     return {
+      kind: 'linked',
       repository,
-      service: { serviceId: service.id, slug: service.slug, slugAdjusted: false },
+      service: {
+        serviceId: service.id,
+        slug: service.slug,
+        name: service.name,
+        slugAdjusted: false,
+      },
     };
+  }
+
+  /** Publishes `repository.assigned` and asks for the initial analysis; `true` when it was queued. */
+  private async afterAssigned(project: ProjectRef, done: Done): Promise<boolean> {
+    await publishAfterWrite(
+      this.events,
+      log,
+      'git_provider.repository.assigned',
+      repositoryPayload({
+        ...done.repository,
+        projectId: project.id,
+        serviceId: done.service.serviceId,
+      }),
+      { organizationId: done.repository.organizationId, projectId: project.id },
+    );
+    return this.notify(done.repository, project, done.service.serviceId);
   }
 
   private markAssigned(repository: GitRepositoryRow, project: ProjectRef, serviceId: string) {
