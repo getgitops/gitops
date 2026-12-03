@@ -838,6 +838,32 @@ monitors, monitors/new, monitors/[id], monitors/[id]/edit}`, thin routes over
   values or the body, and URLs are the display URL. An `mcp` key sending `headers` or `body` on create
   gets 400 `mcp_monitor_secrets_not_allowed`; other keys and sessions are unchanged.
 
+## Code Report: raw results
+
+The raw output of the scanners (Trivy, Syft, Gitleaks: MBs of JSON) is **not** stored in
+`code_report_analyses`. GitDB rewrites the whole table file on every write, so a 105 MB table
+blocked the event loop on every scan and every list.
+
+- `code_report_analyses` rows keep `summary` (`StoredAnalysisSummary`: severity counts, secrets,
+  components, built in `completeAnalysis` from the result in memory) and `securityPolicies`. The
+  `result` column is legacy: only rows not migrated yet carry it, and `toJson()` hides it.
+- The result goes to `AnalysisResultStore` (port in `code-report/application`), adapter
+  `GitDbAnalysisResultStore`: table `code_report_analysis_results`, `data` = gzip + base64 of the
+  JSON. Dedicated repository with `CODE_REPORT_RESULTS_GITDB_*` (recommended in production, falls
+  back to the main one; never to the main one when a dedicated one fails to start).
+- **Lists, dashboards, overviews, trends and the project health read `summary`, never results.**
+  Only these read the store, and only for the analyses they show: the analysis detail
+  (`getDetail`), the service view (`getServiceOverview`: latest of each tool), the vulnerabilities
+  API, the CVE aggregation / package inventory (`getLatestWithResults`) and the policy
+  revalidation. Do not add `.result` reads to a list: use `summary`.
+- Retention: `CODE_REPORT_RESULTS_KEEP` (10) results per service and tool, applied by `put` in the
+  same write (the new result takes the row of the oldest). An analysis whose result was dropped
+  keeps its row and summary; its detail says `resultExpired`.
+- Start-up: `startCodeReportResults()` (hooks) runs `migrateAnalysisResults` once in the
+  background; offline: `bun run code-report:migrate-results [-- --dry-run]` with the server stopped.
+- Count writes when you touch these flows: `src/modules/code-report/application/analysis-writes.test.ts`
+  (CI with 3 tools, worker job) uses `InMemoryGitDb` (`#lib/server/gitdb/testing`).
+
 ## CVE feed
 
 `$modules/cve-feed` follows the CVEs of public sources for the technologies an organization chooses

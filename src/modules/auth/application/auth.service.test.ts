@@ -155,6 +155,27 @@ describe('AuthService bootstrapDefaults', () => {
     ]);
     expect(userRepository.updatedRoleIds).toEqual([]);
   });
+
+  it('does not write the default roles again when they are already current (every start did)', async () => {
+    userRepository.rows.set(
+      'admin-user',
+      user({ id: 'admin-user', username: 'admin', role: null }),
+    );
+    await service.bootstrapDefaults();
+    const clusterAdmin = roleRepository.rows.find((entry) => entry.slug === 'cluster-admin')!;
+    const clusterUser = roleRepository.rows.find((entry) => entry.slug === 'cluster-user')!;
+    // as the repository stores them: the names the bootstrap gives
+    clusterAdmin.name = 'GitOps Admin';
+    clusterUser.name = 'GitOps User';
+    userRepository.rows.get('admin-user')!.role = clusterAdmin;
+    roleRepository.updates = [];
+
+    await service.bootstrapDefaults();
+    await service.bootstrapDefaults();
+
+    expect(roleRepository.updates).toEqual([]);
+    expect(userRepository.updatedRoleIds).toHaveLength(1);
+  });
 });
 
 describe('AuthService authentication', () => {

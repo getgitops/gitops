@@ -201,7 +201,11 @@ export const CodeReportAnalysisEntity = entity('code_report_analyses', {
   serviceId: uuid().notNull(),
   tool: text().notNull(),
   status: text().notNull().default('in_progress'),
+  // LEGACY: the raw scanner output used to live here (megabytes per row). New rows never fill it
+  // (it goes to `code_report_analysis_results`); it is only read from rows not yet migrated
   result: json(),
+  // counts of the result (vulnerabilities by severity, secrets, components…), see
+  // `StoredAnalysisSummary`: what lists, dashboards and trends read instead of the result
   summary: json(),
   // compliance report evaluated when the analysis is completed
   securityPolicies: json(),
@@ -213,6 +217,24 @@ export const CodeReportAnalysisEntity = entity('code_report_analyses', {
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
   updatedAt: timestamp()
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+// The raw output of one analysis (Trivy / Syft / Gitleaks JSON), gzip + base64 in `data`. Its own
+// table (and optionally its own repository, CODE_REPORT_RESULTS_GITDB_*) because each write
+// rewrites the whole table file. Only the N latest results of each service and tool are kept
+export const CodeReportAnalysisResultEntity = entity('code_report_analysis_results', {
+  analysisId: uuid().primaryKey(),
+  serviceId: uuid().notNull(),
+  tool: text().notNull(),
+  // how `data` is encoded; only 'gzip-base64' today
+  encoding: text().notNull(),
+  // the result as JSON, gzip-compressed and base64-encoded
+  data: text().notNull(),
+  // size of the uncompressed JSON, in bytes
+  rawBytes: integer().notNull(),
+  createdAt: timestamp()
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
 });
