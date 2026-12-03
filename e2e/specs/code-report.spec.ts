@@ -178,4 +178,3 @@ test.describe('code report — deleting a service, real mutation', () => {
     await expect(page.getByText(slug)).toHaveCount(0);
   });
 });
-});
