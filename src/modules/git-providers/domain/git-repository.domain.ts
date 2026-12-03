@@ -59,6 +59,8 @@ export type GitRepositoryErrorCode =
   | 'project_not_found'
   | 'service_not_found'
   | 'service_linked'
+  | 'service_has_source'
+  | 'repository_unavailable'
   | 'connection_suspended'
   | 'connection_removed'
   | 'not_configured'

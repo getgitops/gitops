@@ -97,3 +97,73 @@ test.describe('code report — services create, real mutation', () => {
     expect(body.status).toBe(403);
   });
 });
+
+test.describe('code report — service without a repository (created by the CLI)', () => {
+  const settings = `${base}/services/${seed.seededServiceSlug}?tab=settings`;
+
+  test('project admin sees the "Repositorio" section in the settings tab', async ({
+    page,
+    loginAs,
+  }) => {
+    await loginAs('projectAdmin');
+    await page.goto(settings);
+    const section = page.getByTestId('link-repository');
+    await expect(section).toBeVisible();
+    await expect(section.getByRole('heading', { name: 'Repositorio' })).toBeVisible();
+    // the throwaway organization has no GitHub connection
+    await expect(page.getByTestId('link-no-connections')).toBeVisible();
+  });
+
+  test('project viewer sees it read-only, without the link action', async ({ page, loginAs }) => {
+    await loginAs('projectViewer');
+    await page.goto(settings);
+    await expect(page.getByTestId('link-forbidden')).toBeVisible();
+    await expect(page.getByTestId('link-details')).toHaveCount(0);
+  });
+
+  test('project developer cannot link a repository (no repositories:create)', async ({
+    page,
+    loginAs,
+  }) => {
+    await loginAs('projectDeveloper');
+    const response = await page.request.post(`${base}/services/${seed.seededServiceSlug}?/linkRepository`, {
+      form: { repositoryId: 'whatever' },
+    });
+    const body = await response.json();
+    expect(body.type).toBe('failure');
+    expect(body.status).toBe(403);
+  });
+
+  test('project admin gets a clean error for a repository that does not exist', async ({
+    page,
+    loginAs,
+  }) => {
+    await loginAs('projectAdmin');
+    const response = await page.request.post(`${base}/services/${seed.seededServiceSlug}?/linkRepository`, {
+      form: { repositoryId: 'does-not-exist' },
+    });
+    const body = await response.json();
+    expect(body.type).toBe('failure');
+    expect(body.status).toBe(400);
+  });
+});
+
+test.describe('code report — deleting a service, real mutation', () => {
+  // regression: deleting used to fail with "Project not found"
+  test('project admin deletes a service and goes back to the list', async ({ page, loginAs }) => {
+    await loginAs('projectAdmin');
+    const create = await page.request.post(`${base}/services?/create`, {
+      form: { name: 'E2E Delete Me', slug: 'e2e-delete-me', tags: '' },
+    });
+    expect((await create.json()).type).not.toBe('failure');
+
+    await page.goto(`${base}/services/e2e-delete-me`);
+    await page.getByRole('button', { name: 'Borrar servicio' }).click();
+    await page.getByRole('alertdialog').getByRole('textbox').fill('e2e-delete-me');
+    await page.getByRole('button', { name: 'Borrar servicio y análisis' }).click();
+
+    await expect(page).toHaveURL(`${base}/services`);
+    await expect(page.getByText('Project not found')).toHaveCount(0);
+    await expect(page.getByText('E2E Delete Me')).toHaveCount(0);
+  });
+});

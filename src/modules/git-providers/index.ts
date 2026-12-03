@@ -45,6 +45,7 @@ export {
 } from './application/git-connection.service';
 export * from './domain/git-events';
 export * from './domain/git-repository.domain';
+export * from './domain/service-match';
 export * from './domain/analysis-settings';
 export * from './domain/analysis-job';
 export {
@@ -71,6 +72,7 @@ export {
   RepositoryAssignmentService,
   type AssignInput,
   type AssignResult,
+  type LinkedService,
   type RepositoryAssignment,
 } from './application/repository-assignment.service';
 export { GitWebhookService, type GitEventHandlers } from './application/git-webhook.service';
@@ -116,22 +118,26 @@ const log = createLogger('git-providers');
 const connectionRepository = new GitConnectionRepository();
 const gitRepositoryRepository = new GitRepositoryRepository();
 
+const toServiceRef = (service: Awaited<ReturnType<typeof codeReportService.getById>>) => ({
+  id: service.id,
+  projectId: service.projectId,
+  slug: service.slug,
+  name: service.name,
+  source: service.source,
+  tools: service.tools,
+  analysisSettings: service.analysisSettings,
+});
+
 const serviceGateway: ServiceGateway = {
   async find(id) {
     try {
-      const service = await codeReportService.getById(id);
-      return {
-        id: service.id,
-        projectId: service.projectId,
-        slug: service.slug,
-        name: service.name,
-        source: service.source,
-        tools: service.tools,
-        analysisSettings: service.analysisSettings,
-      };
+      return toServiceRef(await codeReportService.getById(id));
     } catch {
       return null;
     }
+  },
+  async listByProject(projectId) {
+    return (await codeReportService.listByProject(projectId)).map(toServiceRef);
   },
   normalizeSlug: (value) => codeReportService.normalizeSlug(value),
   async slugTaken(slug) {

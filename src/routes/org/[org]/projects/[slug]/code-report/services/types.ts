@@ -5,6 +5,8 @@ export type AvailableRepository = {
   fullName: string;
   private: boolean;
   defaultBranch: string;
+  /** the service without `source` it will be linked to when added (same name), instead of a new one */
+  linkTarget?: { name: string; slug: string } | null;
 };
 
 /** The repository behind a service, for its badge. */
