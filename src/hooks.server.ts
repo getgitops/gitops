@@ -6,6 +6,7 @@ import { organizationService } from '#modules/organization';
 import { projectService } from '#modules/projects';
 import { purgeProjectChannels, registerAlertEngine } from '#modules/alerts';
 import { registerStateIac } from '#modules/state-iac';
+import { registerGitProviders } from '#modules/git-providers';
 import { getMonitoringConfig, startMonitoring } from '#modules/monitoring';
 import { startCveFeed } from '#modules/cve-feed';
 import {
@@ -22,8 +23,13 @@ import {
   resolveAppEnvironment,
 } from '#lib/server/app-environment';
 import { runWithActor } from '#lib/server/request-context';
+import {
+  isInternalAnalysisRequest,
+  readAnalysisWorkerToken,
+  verifyAnalysisWorker,
+} from '#lib/server/analysis-workers/auth';
 import { csrfForbiddenResponse, isCsrfForbidden } from '#lib/server/csrf';
-import { OAUTH_AUTHORIZE_PATH, returnToCookie } from '#lib/server/return-to';
+import { GITHUB_SETUP_PATH, OAUTH_AUTHORIZE_PATH, returnToCookie } from '#lib/server/return-to';
 import { isOAuthPublicPath } from '#lib/server/oauth/http';
 import {
   SLACK_CALLBACK_PATH,
@@ -32,7 +38,10 @@ import {
   SLACK_DONE_PATH,
   SLACK_INTERACTIONS_PATH,
   SLACK_LINK_PATH,
+  GOOGLE_CHAT_EVENTS_PATH,
+  GOOGLE_CHAT_LINK_PATH,
 } from '#modules/notifications';
+import { GITHUB_WEBHOOK_PATH } from '#modules/git-providers';
 import { rememberDevOrigin } from '#lib/server/infra/notifications';
 import { apiError } from '#lib/server/api';
 import {
@@ -63,6 +72,7 @@ const serverReady = (async () => {
   );
   // State IaC bindings follow the projects they point at
   registerStateIac();
+  registerGitProviders();
   await refreshBootstrapState();
   markServerReady();
   // monitoring needs GitDB; if its repository or runtime can't start, the rest of the app still does
@@ -179,6 +189,20 @@ const authGuard: Handle = async ({ event, resolve }) => {
 
   // internal worker API: its own shared secret (MONITORING_WORKER_TOKEN), never an API key or a
   // session, and never an actor (its writes are system writes)
+  // analysis workers (ADR 0007): their own shared secret too; GitDB writes and events carry the
+  // actor `worker:<id>`
+  if (isInternalAnalysisRequest(pathname)) {
+    const verified = verifyAnalysisWorker(event.request, readAnalysisWorkerToken());
+    if ('response' in verified) return verified.response;
+    return runWithActor(
+      {
+        name: `worker:${verified.workerId}`,
+        email: `worker+${verified.workerId.replace(/[^a-zA-Z0-9._-]/g, '_')}@gitops.local`,
+      },
+      () => resolve(event),
+    );
+  }
+
   if (isInternalMonitoringRequest(pathname)) {
     const denied = verifyWorkerRequest(event.request, getMonitoringConfig());
     if (denied) return denied;
@@ -191,6 +215,9 @@ const authGuard: Handle = async ({ event, resolve }) => {
     // Slack's requests: authenticated by their signature in the handlers
     pathname === SLACK_COMMANDS_PATH ||
     pathname === SLACK_INTERACTIONS_PATH ||
+    pathname === GOOGLE_CHAT_EVENTS_PATH ||
+    // GitHub's webhooks: authenticated by their HMAC signature in the handler
+    pathname === GITHUB_WEBHOOK_PATH ||
     // a channel connected from Slack: the signed link and the Slack user identify the caller
     pathname === SLACK_CONNECT_PATH ||
     pathname === SLACK_DONE_PATH ||
@@ -266,8 +293,14 @@ const authGuard: Handle = async ({ event, resolve }) => {
     }
     const headers = new Headers({ location: '/auth/login' });
     // `/gitops login`: come back to the link once signed in
+    // the GitHub App setup URL (installation_id, code, state): the query must survive the login
     // the OAuth consent (`/oauth/authorize?...`): come back with the same query once signed in
-    if (pathname === SLACK_LINK_PATH || pathname === OAUTH_AUTHORIZE_PATH) {
+    if (
+      pathname === SLACK_LINK_PATH ||
+      pathname === GOOGLE_CHAT_LINK_PATH ||
+      pathname === OAUTH_AUTHORIZE_PATH ||
+      pathname === GITHUB_SETUP_PATH
+    ) {
       const cookie = returnToCookie(event.cookies, `${pathname}${event.url.search}`);
       if (cookie) headers.append('set-cookie', cookie);
     }

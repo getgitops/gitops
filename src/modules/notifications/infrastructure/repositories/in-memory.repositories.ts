@@ -105,6 +105,12 @@ export class InMemoryNotificationChannelRepository implements NotificationChanne
       .map((row) => new NotificationChannelDomain(structuredClone(row)));
   }
 
+  async listByType(type: string) {
+    return this.rows
+      .filter((row) => row.type === type)
+      .map((row) => new NotificationChannelDomain(structuredClone(row)));
+  }
+
   async create(row: NotificationChannelRow) {
     this.rows.push(structuredClone(row));
     this.writes.push({ id: row.id, changes: { ...row } });

@@ -239,6 +239,52 @@ describe('NotificationChannelService', () => {
     });
   });
 
+  describe('a destination that goes away (Google Chat app removed from a space)', () => {
+    it('disables only the enabled channels of that destination, everywhere, and restores them', async () => {
+      const g = createChannelsFixture({ types: ['slack'] });
+      const other = 'https://hooks.example.com/hook/T000/B000/other9z9z';
+      const a = await g.service.create(
+        orgLocation,
+        { type: 'slack', name: 'a', destination: HOOK },
+        'x',
+      );
+      const b = await g.service.create(
+        { ...orgLocation, organizationId: 'org-2' },
+        { type: 'slack', name: 'b', destination: HOOK },
+        'x',
+      );
+      const off = await g.service.create(
+        orgLocation,
+        { type: 'slack', name: 'off', destination: HOOK },
+        'x',
+      );
+      await g.service.update(off.channel.id, { enabled: false });
+      const keep = await g.service.create(
+        orgLocation,
+        { type: 'slack', name: 'k', destination: other },
+        'x',
+      );
+
+      expect((await g.service.withDestination('slack', HOOK)).map((c) => c.id).sort()).toEqual(
+        [a.channel.id, b.channel.id, off.channel.id].sort(),
+      );
+      await expect(g.service.disableDestination('slack', HOOK)).resolves.toBe(2);
+      expect(await g.service.get(a.channel.id)).toMatchObject({
+        enabled: false,
+        disabledReason: 'integration',
+      });
+      expect((await g.service.get(keep.channel.id)).enabled).toBe(true);
+
+      await expect(g.service.restoreDestination('slack', HOOK)).resolves.toBe(2);
+      expect(await g.service.get(b.channel.id)).toMatchObject({
+        enabled: true,
+        disabledReason: null,
+      });
+      // disabled by a person: stays so
+      expect((await g.service.get(off.channel.id)).enabled).toBe(false);
+    });
+  });
+
   describe('types that are switched off', () => {
     it('neither offers nor creates them, and the existing ones stay disconnected meanwhile', async () => {
       let slackEnabled = true;

@@ -29,6 +29,7 @@ function analysisEvent(): AnyDomainEvent {
       analysisId: 'analysis-1',
       serviceId: 'svc-gateway',
       tool: 'trivy',
+      trigger: 'push',
       gitInfo: {
         repositoryUrl: null,
         branch: 'feature/<b>',
@@ -122,6 +123,7 @@ describe('AlertMailNotifier', () => {
               analysisId: 'analysis-2',
               serviceId: 'svc-gateway',
               tool: 'grype',
+              trigger: 'push',
               gitInfo: { repositoryUrl: null, branch: 'main', commit: null, version: null },
               error: `scanner crashed ${XSS}`,
             },

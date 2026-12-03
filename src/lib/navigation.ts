@@ -21,6 +21,7 @@ import {
   Shield,
   ShieldAlert,
   Users,
+  MessageSquare,
 } from '@lucide/svelte';
 
 export type NavIcon = Component<any>;
@@ -57,6 +58,7 @@ export type NavAccess = {
   canReadOrgEvents?: boolean;
   canReadOrganizationAlerts?: boolean;
   canReadOrgStateIac?: boolean;
+  canReadOrgIntegrations?: boolean;
   canReadProjectInfo?: boolean;
   canReadProjectUsers?: boolean;
   canReadProjectRoles?: boolean;
@@ -345,6 +347,12 @@ export function buildNavigation(
           icon: Layers,
           visible: access.canReadOrgStateIac,
         },
+        {
+          label: t('sidebar.items.integrations'),
+          href: `${orgBase}/integrations`,
+          icon: Plug,
+          visible: access.canReadOrgIntegrations,
+        },
       ]);
       if (items.length > 0) {
         orgModules.push({
@@ -408,6 +416,11 @@ export function buildNavigation(
               label: t('sidebar.items.slack'),
               href: '/gitops-settings/slack',
               icon: Hash,
+            },
+            {
+              label: t('sidebar.items.googleChat'),
+              href: '/gitops-settings/google-chat',
+              icon: MessageSquare,
             },
             {
               label: t('sidebar.items.database'),

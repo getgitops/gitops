@@ -15,6 +15,32 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.10.0',
+    date: '2026-12-03',
+    es: {
+      title: 'Conecta GitHub y analiza en cada push',
+      summary:
+        'Conecta tus cuentas de GitHub, elige repositorios y GitOps los analiza en cada push, sin tocar tu CI.',
+      changes: [
+        'Ajustes de la organización → Integraciones: conecta una o varias cuentas de GitHub y sincroniza sus repositorios.',
+        '«Añadir repositorios» en Code Report crea un servicio por repositorio y lanza el primer análisis.',
+        'Ramas y herramientas por defecto en la organización, con ajustes propios en la nueva pestaña «Ajustes» del servicio.',
+        '«Analizar ahora», historial de ejecuciones y alertas cuando una conexión o un repositorio dejan de estar disponibles.',
+      ],
+    },
+    en: {
+      title: 'Connect GitHub and analyze on every push',
+      summary:
+        'Connect your GitHub accounts, pick repositories and GitOps analyzes them on every push, without touching your CI.',
+      changes: [
+        'Organization settings → Integrations: connect one or more GitHub accounts and sync their repositories.',
+        '“Add repositories” in Code Report creates one service per repository and runs the first analysis.',
+        'Default branches and tools at organization level, with per-service overrides in the new service “Settings” tab.',
+        '“Analyze now”, run history and alerts when a connection or a repository is no longer available.',
+      ],
+    },
+  },
+  {
     version: '1.9.0',
     date: '2026-12-01',
     es: {

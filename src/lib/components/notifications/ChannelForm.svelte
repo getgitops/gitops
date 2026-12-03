@@ -15,6 +15,11 @@
   import type { ChannelsFormResult, ChannelsSectionData } from '#lib/notifications/types';
   import { errorMessage, typeDescriptions, typeIcon } from './channel-ui';
 
+  const DESTINATION_PLACEHOLDERS: Record<string, string> = {
+    slack: 'https://hooks.slack.com/services/…',
+    'google-chat': 'https://chat.googleapis.com/v1/spaces/…/messages?key=…&token=…',
+  };
+
   type Props = {
     data: ChannelsSectionData;
     action: string;
@@ -47,8 +52,12 @@
         ? form.channelDraft.type
         : (available[0] ?? ''),
   );
-  /** Slack picked: the Slack app gives the name and the URL ("Add to Slack"). */
+
   const slackConnectMode = $derived(data.slackConnect && selectedType === 'slack');
+  const googleChatSpaces = $derived(
+    selectedType === 'google-chat' ? (data.googleChatSpaces ?? null) : null,
+  );
+  const googleChatPicker = $derived(googleChatSpaces?.state === 'ready');
 
   let createErrors = $state<Record<string, string>>({});
   const errors = $derived({
@@ -79,8 +88,37 @@
     };
   };
 
+  /** The Google Chat app's picker: one channel per picked space. */
+  const connectSpaces: SubmitFunction = () => {
+    busy = 'google-chat';
+    return async ({ result }) => {
+      busy = null;
+      if (result.type === 'success') {
+        createErrors = {};
+        toast.success(
+          $_('notifications.channels.googleChatConnected', {
+            values: { count: Number(result.data?.googleChatConnected ?? 0) },
+          }),
+        );
+        oncreated?.(result.data);
+        await invalidateAll();
+      } else if (result.type === 'failure') {
+        const fieldErrors = (result.data?.channelErrors as Record<string, string>) ?? {};
+        if (Object.keys(fieldErrors).length > 0) createErrors = fieldErrors;
+        else
+          toast.error(
+            errorMessage($_, result.data?.channelError ? String(result.data.channelError) : ''),
+          );
+        if (Number(result.data?.googleChatConnected ?? 0) > 0) await invalidateAll();
+      } else {
+        toast.error($_('alerts.wizard.failed'));
+      }
+    };
+  };
+
   /** "Add to Slack" submits the create form to `connectSlack`, which answers with Slack's URL. */
   const submit: SubmitFunction = (input) => {
+    if (input.submitter?.hasAttribute('data-google-chat-connect')) return connectSpaces(input);
     if (!input.submitter?.hasAttribute('data-slack-connect')) return createManual(input);
     busy = 'slack';
     return async ({ result }) => {
@@ -182,7 +220,11 @@
               >
             {:else}
               <span class="k-badge absolute right-3 top-3 h-5 px-1.5 text-[10px]"
-                >{$_('notifications.channels.comingSoon')}</span
+                >{$_(
+                  option.status === 'disabled'
+                    ? 'notifications.apps.disabled'
+                    : 'notifications.channels.comingSoon',
+                )}</span
               >
             {/if}
           </label>
@@ -235,6 +277,91 @@
       </p>
     {/if}
 
+    {#if googleChatSpaces}
+      {#if googleChatPicker}
+        <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
+      {/if}
+      <div
+        class="flex flex-col gap-3 rounded-xl border border-brand-500/30 bg-brand-500/5 p-4"
+        data-testid="google-chat-spaces"
+        data-state={googleChatSpaces.state}
+      >
+        <div>
+          <p class="text-sm font-medium text-white">
+            {$_('notifications.channels.googleChatSpacesTitle')}
+          </p>
+          <p class="mt-0.5 text-xs text-fg-subtle">
+            {#if googleChatSpaces.state === 'unlinked'}
+              {$_('notifications.channels.googleChatUnlinked')}
+            {:else if googleChatSpaces.state === 'error'}
+              {$_('notifications.channels.googleChatSpacesError')}
+            {:else if googleChatSpaces.spaces.length === 0}
+              {$_('notifications.channels.googleChatNoSpaces')}
+            {:else}
+              {$_('notifications.channels.googleChatSpacesDescription')}
+            {/if}
+          </p>
+        </div>
+        {#if googleChatSpaces.state === 'ready' && googleChatSpaces.spaces.length > 0}
+          <fieldset
+            class="space-y-1.5"
+            aria-describedby={errors.space ? `${formId}-space-error` : undefined}
+          >
+            <legend class="sr-only">{$_('notifications.channels.googleChatSpacesTitle')}</legend>
+            {#each googleChatSpaces.spaces as space (space.name)}
+              <label
+                class="flex items-center gap-2 text-sm {space.connected
+                  ? 'text-fg-subtle'
+                  : 'cursor-pointer text-white'}"
+                data-testid="google-chat-space"
+              >
+                <input
+                  type="checkbox"
+                  name="space"
+                  value={space.name}
+                  class="k-checkbox"
+                  disabled={space.connected}
+                  checked={space.connected}
+                />
+                <span class="min-w-0 flex-1 truncate">{space.displayName}</span>
+                {#if space.connected}
+                  <span class="k-badge h-5 px-1.5 text-[10px]"
+                    >{$_('notifications.channels.googleChatAlreadyConnected')}</span
+                  >
+                {/if}
+              </label>
+            {/each}
+            {#if errors.space || errors.destination}
+              <p id="{formId}-space-error" class="text-xs text-red-300">
+                {errorText(errors.space ? 'space' : 'destination')}
+              </p>
+            {/if}
+          </fieldset>
+          {@render localeField(`${formId}-locale`)}
+          <div>
+            <button
+              type="submit"
+              formaction="{action}?/connectGoogleChatSpaces"
+              class="k-btn k-btn-primary"
+              disabled={busy !== null || googleChatSpaces.spaces.every((space) => space.connected)}
+              data-google-chat-connect
+              data-testid="google-chat-connect-submit"
+            >
+              {#if busy === 'google-chat'}<LoaderCircle class="h-4 w-4 animate-spin" />{:else}<Plus
+                  class="h-4 w-4"
+                />{/if}
+              {$_('notifications.channels.googleChatConnect')}
+            </button>
+          </div>
+        {/if}
+      </div>
+      <p class="flex items-center gap-3 text-xs text-fg-subtle">
+        <span class="h-px flex-1 bg-white/10"></span>
+        {$_('notifications.channels.googleChatManual')}
+        <span class="h-px flex-1 bg-white/10"></span>
+      </p>
+    {/if}
+
     <div>
       <label class="k-label" for="{formId}-name">{$_('notifications.channels.name')}</label>
       <input
@@ -258,7 +385,7 @@
         name="destination"
         type="url"
         autocomplete="off"
-        placeholder={selectedType === 'slack' ? 'https://hooks.slack.com/services/…' : 'https://…'}
+        placeholder={DESTINATION_PLACEHOLDERS[selectedType] ?? 'https://…'}
         class="k-input font-mono"
         aria-invalid={Boolean(errors.destination) || undefined}
       />
@@ -268,9 +395,11 @@
         <p class="k-help mt-1">{$_('notifications.channels.webhookHelp')}</p>
       {:else if selectedType === 'slack'}
         <p class="k-help mt-1">{$_('notifications.channels.slackHelp')}</p>
+      {:else if selectedType === 'google-chat'}
+        <p class="k-help mt-1">{$_('notifications.channels.googleChatHelp')}</p>
       {/if}
     </div>
-    {#if !slackConnectMode}
+    {#if !slackConnectMode && !googleChatPicker}
       {@render localeField(`${formId}-locale`)}
     {/if}
 

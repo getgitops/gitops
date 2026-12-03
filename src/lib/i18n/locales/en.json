@@ -76,7 +76,9 @@
       "alerts": "Alerts",
       "monitors": "Monitors",
       "projectDashboard": "Dashboard",
-      "stateIac": "State IaC"
+      "stateIac": "State IaC",
+      "googleChat": "Google Chat",
+      "integrations": "Integrations"
     },
     "whatsNew": "What's new"
   },
@@ -464,6 +466,29 @@
       "commandsOff": "SLACK_SIGNING_SECRET missing",
       "commandsHelp": "With the Signing Secret, each organization installs the app from its channel settings and connects channels from Slack with /gitops. Slack sends the commands to this installation, which must be reachable from the internet.",
       "step4": "For /gitops, also copy the Signing Secret (Basic Information → App Credentials) to SLACK_SIGNING_SECRET. The manifest already registers the command and the interactivity URL:"
+    },
+    "googleChat": {
+      "title": "Google Chat",
+      "description": "Alert channels that post to Google Chat spaces through the GitOps app or their Incoming Webhooks. Needs the app configured.",
+      "statusTitle": "Status in this installation",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "enabledHelp": "Organizations can create Google Chat channels and use them in their alerts.",
+      "disabledHelp": "GOOGLE_CHAT_ENABLED=true or the Google Chat app is missing. Google Chat channels can't be created. Existing ones post nothing and alerts that only post to Google Chat are paused.",
+      "setupTitle": "How to enable it",
+      "step1": "Add the environment variable to the server:",
+      "step2": "Configure the Google Chat app (section above) and restart the server.",
+      "step3": "Each organization connects its spaces with /gitops channel from Google Chat, or in its alert settings → Channels → New channel → Google Chat (picking the space or pasting an Incoming Webhook URL).",
+      "disableNote": "Disabling it (removing the variable, GOOGLE_CHAT_ENABLED=false or without the app) does not delete existing channels: they come back on their own when it is enabled again.",
+      "appTitle": "Google Chat app",
+      "appConfigured": "Configured",
+      "appInvalid": "Invalid configuration",
+      "appNotConfigured": "Not configured",
+      "appHelp": "Google Chat is only enabled with the app configured. With it there are no webhooks to copy: add the app to a space, write to the app to link your account and pick the space in GitOps. It needs the service account's JSON key and the Google Cloud project number; set this URL as the HTTP endpoint in the app's configuration.",
+      "appProject": "Google Cloud project: {project}",
+      "appEndpoint": "HTTP endpoint URL of the app",
+      "appCommand": "Command: in the app configuration, under Commands, add a slash command named /gitops (any ID). It offers /gitops channel, /gitops status and /gitops login.",
+      "appAddonWarning": "Important: when creating the app configuration in Google Cloud, untick \"Build this Chat app as a Google Workspace add-on\" before saving it the first time; it can't be changed afterwards and GitOps does not support the add-on mode. Authentication audience: project number."
     }
   },
   "org": {
@@ -801,7 +826,8 @@
         "monitoring": "Monitoring",
         "notifications": "Notifications",
         "state_iac": "State IaC",
-        "cve_feed": "CVE feed"
+        "cve_feed": "CVE feed",
+        "git_providers": "Git"
       }
     },
     "current": "Current",
@@ -1183,7 +1209,143 @@
       "enabled": "Enabled",
       "disabled": "Disabled"
     },
-    "servicesTitle": "Code Report Services"
+    "servicesTitle": "Code Report Services",
+    "repositories": {
+      "add": "Add repositories",
+      "title": "Add repositories",
+      "description": "Pick repositories from the organization's connections. One service is created for each.",
+      "searchPlaceholder": "Search repository…",
+      "connection": "Connection",
+      "allConnections": "All connections",
+      "selected": "Selected: {count}",
+      "create": "Create services",
+      "creating": "Creating…",
+      "none": "No repositories available",
+      "noneHelp": "Every repository is already assigned or the sync has not finished yet.",
+      "noMatch": "No repository matches your search.",
+      "noConnections": "The organization has no connections",
+      "noConnectionsLink": "Connect GitHub in the organization settings to add repositories.",
+      "goToIntegrations": "Go to Integrations",
+      "noConnectionsAskAdmin": "Ask an organization admin to connect GitHub.",
+      "created": "Services created: {count}",
+      "slugsAdjusted": "Slugs adjusted because of duplicates: {list}.",
+      "failed": "{count} repositories could not be added: {list}.",
+      "fromRepository": "Repository",
+      "disconnected": "Disconnected",
+      "private": "Private",
+      "remove": {
+        "action": "Remove repository",
+        "title": "Remove the repository?",
+        "description": "“{name}” will be available again for other projects and this service will no longer be linked to it.",
+        "alsoDelete": "Also delete the service and all its analyses",
+        "confirm": "Remove repository",
+        "done": "Repository removed."
+      },
+      "errors": {
+        "not_found": "We could not find that repository.",
+        "not_available": "The repository is no longer available.",
+        "project_not_found": "We could not find the project.",
+        "service_not_found": "We could not find that service in the project.",
+        "service_linked": "That service is already linked to a repository.",
+        "service_failed": "The service could not be created.",
+        "invalid_request": "The request is not valid.",
+        "forbidden": "You are not allowed to do this.",
+        "no_selection": "Select at least one repository.",
+        "actionFailed": "The action could not be completed."
+      },
+      "disconnectedHelp": "The repository is no longer reachable through the connection (it was uninstalled or deleted). The service keeps its analyses.",
+      "lastTrigger": "Last analysis",
+      "summary": {
+        "created": "Services created: {count}.",
+        "queued": "Initial analyses queued: {count}.",
+        "notQueued": "Services without an initial analysis: {count}. Automatic analysis is off or the queue is full; you can start it with \"Analyze now\".",
+        "failed": "Repositories that could not be added: {count}",
+        "addMore": "Add more",
+        "close": "Close"
+      }
+    },
+    "analysis": {
+      "title": "Automatic analysis",
+      "description": "What gets analyzed when you push to this service's repository.",
+      "saved": "Service settings saved.",
+      "autoAnalyze": "Analyze on every push",
+      "autoAnalyzeHelp": "When off, the service is only analyzed when you trigger it.",
+      "inherit": "Inherit from the organization",
+      "custom": "Customize",
+      "customBranches": "Branches of this service",
+      "effectiveOff": "No push will be analyzed.",
+      "organizationLink": "Change the organization defaults",
+      "analyzeNow": "Analyze now",
+      "analyzeNowHelp": "Analyzes the repository's default branch ({branch}) without waiting for a push.",
+      "analyzeQueued": "Analysis queued.",
+      "analyzeRateLimited": "Wait a minute before analyzing this service again.",
+      "analyzeQueueFull": "The analysis queue is full. Try again later.",
+      "analyzeFailed": "The analysis could not be started.",
+      "workersDisabled": "Automatic analysis disabled",
+      "workersDisabledHelp": "The GitOps administrator turned analysis workers off (ANALYSIS_WORKERS_ENABLED). Pushes and manual analyses are not queued.",
+      "effectiveLead": "Every push will be analyzed on:",
+      "inheritedBadge": "Inherited from the organization",
+      "ownBadge": "Specific to this service",
+      "ownHelp": "It does not use the organization's values.",
+      "useInherited": "Inherit from the organization again",
+      "repoDefaultBranch": "Repository default branch:",
+      "toolsHelp": "Choose which tools run on every analysis of this service.",
+      "readOnly": "Read only: you need permission to change this service."
+    },
+    "runs": {
+      "title": "Analysis history",
+      "description": "Each row is one run: the tools that were launched together for the same commit.",
+      "empty": "This service has no analyses yet.",
+      "status": "Status",
+      "branch": "Branch",
+      "commit": "Commit",
+      "trigger": "Trigger",
+      "date": "Date",
+      "partial": "Some tools did finish",
+      "more": "Show more",
+      "statuses": {
+        "queued": "Queued",
+        "in_progress": "Running",
+        "completed": "Completed",
+        "failed": "Failed"
+      },
+      "triggers": {
+        "push": "Push",
+        "manual": "Manual",
+        "initial_sync": "Initial",
+        "ci": "CI",
+        "unknown": "Other"
+      },
+      "errors": {
+        "interrupted": "GitOps restarted while analyzing. Run it again.",
+        "repo_too_large": "The repository is too large to analyze.",
+        "lease_expired": "The worker stopped responding and the analysis was cancelled.",
+        "ref_not_found": "The branch or commit was not found in the repository.",
+        "job_timeout": "The analysis took too long and was cancelled.",
+        "no_result": "The analysis finished without returning results.",
+        "dropped": "Dropped because the queue was full.",
+        "superseded": "Replaced by a more recent analysis.",
+        "repository_unavailable": "GitOps can no longer access the repository.",
+        "worker_shutdown": "The worker shut down while analyzing.",
+        "clone_failed": "The repository could not be cloned.",
+        "checkout_failed": "The commit could not be checked out.",
+        "tool_failed": "An analysis tool failed.",
+        "validation_failed": "The analysis result is not valid.",
+        "provider_error": "The Git provider returned an error.",
+        "provider_refused": "The Git provider refused access.",
+        "provider_unavailable": "The Git provider is unavailable.",
+        "rate_limited": "The Git provider rate-limited the requests.",
+        "network_error": "Network error while talking to the Git provider.",
+        "unknown": "The analysis failed."
+      }
+    },
+    "onboarding": {
+      "githubHelp": "Connect your GitHub account and pick the repositories: GitOps creates one service for each and queues its first analysis.",
+      "connectGithub": "Connect GitHub",
+      "addRepositories": "Add repositories",
+      "alternative": "Prefer not to give access to the repository?",
+      "useCli": "Use the CLI / GitHub Action"
+    }
   },
   "orgSettings": {
     "title": "Settings",
@@ -1502,7 +1664,8 @@
               "total": "Total vulnerabilities"
             },
             "hasVulnerabilities": "Has vulnerabilities",
-            "policiesViolated": "Violates security policies"
+            "policiesViolated": "Violates security policies",
+            "trigger": "Trigger"
           }
         },
         "failed": {
@@ -1511,6 +1674,18 @@
           "fields": {
             "serviceId": "Service",
             "tool": "Tool",
+            "gitInfo": {
+              "branch": "Branch"
+            },
+            "trigger": "Trigger"
+          }
+        },
+        "queued": {
+          "label": "Analysis queued",
+          "description": "An analysis entered the repository analysis queue.",
+          "fields": {
+            "serviceId": "Service",
+            "trigger": "Trigger",
             "gitInfo": {
               "branch": "Branch"
             }
@@ -1682,6 +1857,25 @@
         "RubyGems": "RubyGems",
         "NuGet": "NuGet",
         "Packagist": "Packagist"
+      },
+      "analysisTrigger": {
+        "manual": "Manual",
+        "push": "Push",
+        "initial_sync": "Initial sync",
+        "ci": "CI/CD"
+      },
+      "gitProvider": {
+        "github": "GitHub"
+      },
+      "gitConnectionRemovedReason": {
+        "user": "Removed in GitOps",
+        "provider": "Uninstalled on the provider"
+      },
+      "gitRepositoryDisconnectedReason": {
+        "connection_removed": "Connection removed",
+        "unavailable": "No longer accessible",
+        "deleted": "Deleted on the provider",
+        "transferred": "Transferred"
       }
     },
     "vault": {
@@ -2006,6 +2200,75 @@
             "epssScore": "EPSS score",
             "kev": "Actively exploited (CISA KEV)",
             "ecosystem": "Ecosystem"
+          }
+        }
+      }
+    },
+    "git_provider": {
+      "connection": {
+        "created": {
+          "label": "Git connection created",
+          "description": "An organization connected (or reactivated) a Git provider installation.",
+          "fields": {
+            "name": "Connection",
+            "accountLogin": "Account",
+            "provider": "Provider"
+          }
+        },
+        "removed": {
+          "label": "Git connection removed",
+          "description": "A Git connection was removed, in GitOps or by uninstalling it on the provider.",
+          "fields": {
+            "name": "Connection",
+            "accountLogin": "Account",
+            "provider": "Provider",
+            "reason": "Reason"
+          }
+        },
+        "suspended": {
+          "label": "Git connection suspended",
+          "description": "The provider suspended the installation of a Git connection.",
+          "fields": {
+            "name": "Connection",
+            "accountLogin": "Account",
+            "provider": "Provider"
+          }
+        },
+        "sync_failed": {
+          "label": "Git sync failed",
+          "description": "The repositories of a Git connection could not be read.",
+          "fields": {
+            "name": "Connection",
+            "accountLogin": "Account",
+            "provider": "Provider",
+            "error": "Error"
+          }
+        }
+      },
+      "repository": {
+        "assigned": {
+          "label": "Repository assigned",
+          "description": "A repository was assigned to a project and its service was created or linked.",
+          "fields": {
+            "fullName": "Repository",
+            "provider": "Provider"
+          }
+        },
+        "unassigned": {
+          "label": "Repository unassigned",
+          "description": "A repository is no longer assigned to a project.",
+          "fields": {
+            "fullName": "Repository",
+            "provider": "Provider"
+          }
+        },
+        "disconnected": {
+          "label": "Repository disconnected",
+          "description": "An assigned repository is no longer accessible on the provider.",
+          "fields": {
+            "fullName": "Repository",
+            "provider": "Provider",
+            "reason": "Reason"
           }
         }
       }
@@ -2571,7 +2834,9 @@
       "slack_no_webhook": "Slack did not return a channel webhook: the Slack app needs the incoming-webhook scope.",
       "slack_wrong_workspace": "The connection was finished in another workspace or by another Slack user. Use the account that typed /gitops channel.",
       "type_disabled": "This channel type is disabled in this installation.",
-      "project_channels_unsupported": "Channels are set up in the organization; project alerts use their organization's."
+      "project_channels_unsupported": "Channels are set up in the organization; project alerts use their organization's.",
+      "space_not_allowed": "You are not a member of that Google Chat space, or the GitOps app is not in it.",
+      "app_not_configured": "The Google Chat app is not configured in this installation."
     },
     "link": {
       "invalid": "This link is not valid or has already been used.",
@@ -2678,7 +2943,17 @@
       "slackAppRemovedToast": "Workspace disconnected",
       "new": "New channel",
       "newDescription": "A destination the alerts of the organization and all its projects can post to.",
-      "integrationDisabled": "Disconnected: integration switched off"
+      "integrationDisabled": "Disconnected: integration switched off",
+      "googleChatHelp": "Google Chat Incoming Webhook URL (https://chat.googleapis.com/v1/spaces/…/messages?key=…&token=…). Create it in the space: space name → Apps & integrations → Webhooks → Add webhook. The messages of one alert are grouped in a thread.",
+      "googleChatSpacesTitle": "Google Chat spaces",
+      "googleChatSpacesDescription": "Spaces where both you and the GitOps app are. One channel is created per space.",
+      "googleChatUnlinked": "To pick your spaces, link your account: send a direct message to the GitOps app in Google Chat and open the link it replies with.",
+      "googleChatSpacesError": "Google Chat could not be reached. Try again in a moment.",
+      "googleChatNoSpaces": "No spaces available: add the GitOps app to a space you are a member of (space name → Apps & integrations → Add apps).",
+      "googleChatAlreadyConnected": "Already connected",
+      "googleChatConnect": "Connect spaces",
+      "googleChatConnected": "Spaces connected: {count}",
+      "googleChatManual": "or paste an Incoming Webhook URL"
     },
     "slackApp": {
       "notInstalled": "This Slack workspace is not connected to GitOps. An organization admin has to click *Install in Slack* in GitOps (Settings → Alerts → Settings → Channels).",
@@ -2754,11 +3029,203 @@
       "setupHint": "The integration is not set up in this installation.",
       "descriptions": {
         "slack": "Connect channels from Slack with /gitops login and /gitops channel.",
-        "google-chat": "Connect Google Chat spaces to alerts."
+        "google-chat": "Posts alerts to Google Chat spaces with the GitOps app or an Incoming Webhook."
       },
       "disabled": "Disabled",
       "askAdmin": "It is not set up in this installation. Ask a GitOps administrator to set it up.",
-      "connectedToInactive": "{name} (inactive until it is set up)"
+      "connectedToInactive": "{name} (inactive until it is set up)",
+      "setupLink": "Set it up",
+      "availableHints": {
+        "google-chat": "Add the GitOps app to a Google Chat space and connect it with /gitops channel or from Channels → New channel."
+      }
+    },
+    "googleChatApp": {
+      "disabled": "Google Chat is disabled in this GitOps installation.",
+      "spaceHelp": "Hi, I am GitOps. To get alerts in this space, a member connects it in GitOps: organization alert settings → Channels → New channel → Google Chat. If you have not linked your account yet, send me a direct message.",
+      "alreadyLinked": "Your Google Chat account is already linked to {username} in GitOps. Add me to a space and connect it from the organization's alert settings.",
+      "linkLabel": "Link account",
+      "noOrigin": "GitOps has no public URL (ORIGIN) configured: ask an administrator to set it.",
+      "help": "GitOps commands:\n• /gitops channel: connect this space as an alert channel.\n• /gitops status: your linked account and the organizations this space is connected to.\n• /gitops login: link your Google Chat account with GitOps.",
+      "spaceOnly": "Run /gitops channel in the space you want to connect, not in a direct message.",
+      "notLinked": "Link your account first: run /gitops login (or send me a direct message) and open the link.",
+      "alreadyConnected": "This space is already connected in every organization where you can create channels.",
+      "noOrganizations": "You are not allowed to create channels in any GitOps organization (organization:notifications:create).",
+      "channelIntro": "Connect \"{space}\" as a GitOps alert channel: pick the organization, the name and the language.",
+      "channelButton": "Connect this space",
+      "dialog": {
+        "title": "Connect space to GitOps",
+        "name": "Channel name in GitOps",
+        "locale": "Message language",
+        "organization": "Organization",
+        "submit": "Connect",
+        "badOrganization": "Pick an organization from the list.",
+        "failed": "The space could not be connected: {error}",
+        "connected": "Space connected to {organization}. You can now use it in its alerts."
+      },
+      "status": {
+        "notLinked": "Your Google Chat account is not linked to GitOps. Run /gitops login to link it.",
+        "linked": "Linked to {username} in GitOps.",
+        "connected": "This space is connected in: {organizations}.",
+        "notConnected": "This space is not connected in any organization you can see.",
+        "off": "disabled"
+      },
+      "linkPromptText": "To link your Google Chat account with GitOps, press the button (the link expires in 10 minutes)."
+    },
+    "googleChatLink": {
+      "title": "Link Google Chat",
+      "question": "Link the Google Chat user {chatUser} to your GitOps account {username}? You will be able to connect the spaces you are a member of as alert channels.",
+      "confirm": "Link account",
+      "done": "Account linked. You can now pick your spaces in New channel → Google Chat.",
+      "errors": {
+        "invalid": "The link is invalid or has expired. Write to the GitOps app in Google Chat again.",
+        "taken": "That Google Chat user is already linked to another GitOps account."
+      }
+    }
+  },
+  "integrations": {
+    "title": "Integrations",
+    "description": "Connect your GitHub accounts to discover repositories and analyze them without pipelines.",
+    "add": "Add connection",
+    "pickTitle": "Add connection",
+    "pickDescription": "Choose the Git provider you want to connect. You can have several connections, including several of the same provider.",
+    "providers": {
+      "github": "GitHub",
+      "bitbucket": "Bitbucket",
+      "gitlab": "GitLab",
+      "githubDescription": "Install the GitOps GitHub App on your account or organization.",
+      "soon": "Coming soon",
+      "notConfigured": "Not configured",
+      "notConfiguredHelp": "GitHub is not configured in this GitOps yet. Ask a GitOps administrator to set up the GitHub App (GITHUB_APP_*)."
+    },
+    "empty": {
+      "title": "No connections yet",
+      "description": "Connect GitHub so GitOps discovers your organization's repositories. Each project then picks which ones to analyze."
+    },
+    "accountTypes": {
+      "organization": "Organization",
+      "user": "User"
+    },
+    "status": {
+      "active": "Active",
+      "suspended": "Suspended",
+      "removed": "Removed"
+    },
+    "createdAt": "Connected on {date}",
+    "lastError": "Last error: {error}",
+    "actions": {
+      "rename": "Rename",
+      "manageOnProvider": "Manage on GitHub",
+      "remove": "Remove"
+    },
+    "rename": {
+      "title": "Rename connection",
+      "description": "The name is only used inside GitOps.",
+      "nameLabel": "Name",
+      "nameHelp": "1 to 80 characters.",
+      "save": "Save",
+      "saved": "Connection renamed."
+    },
+    "remove": {
+      "title": "Remove the connection?",
+      "description": "GitOps will stop using “{name}”. The services created from its repositories and their history are kept. Afterwards you need to uninstall the GitHub App on GitHub to revoke its access.",
+      "typeToConfirm": "Type {name} to confirm",
+      "confirm": "Remove connection",
+      "done": "Connection removed. Uninstall the GitHub App on GitHub to revoke its access."
+    },
+    "removedSection": "Removed connections ({count})",
+    "connected": "Connection with {name} is ready.",
+    "connectedGeneric": "Connection is ready.",
+    "setup": {
+      "title": "Connect GitHub from GitOps",
+      "description": "Connect GitHub from your organization's integration settings in GitOps. If you installed the GitHub App straight from github.com, start again from there to link it to your organization.",
+      "back": "Go to my organizations"
+    },
+    "errors": {
+      "invalid_state": "The connection link is not valid or has expired. Start again from the integrations page.",
+      "state_used": "This connection link was already used. Start again from the integrations page.",
+      "user_mismatch": "The connection was started by another GitOps account. Start again with yours.",
+      "missing_code": "GitHub did not confirm your identity. Start again and authorize the installation.",
+      "not_owner": "Your GitHub account has no access to that installation.",
+      "installation_taken": "That GitHub installation is already connected to another GitOps organization.",
+      "not_configured": "GitHub is not configured in this GitOps. Ask an administrator to set it up.",
+      "provider_error": "We could not reach GitHub. Try again in a few minutes.",
+      "invalid_name": "The name must be 1 to 80 characters long.",
+      "not_found": "We could not find that connection.",
+      "installation_not_found": "The installation no longer exists on GitHub.",
+      "rate_limited": "GitHub rate limited the requests.",
+      "forbidden": "You are not allowed to do this.",
+      "confirm_name": "The name you typed does not match.",
+      "actionFailed": "The action could not be completed.",
+      "connection_suspended": "The connection is suspended on GitHub. Reactivate it to sync.",
+      "connection_removed": "The connection was removed."
+    },
+    "tabs": {
+      "label": "Integrations sections",
+      "connections": "Connections",
+      "repositories": "Repositories",
+      "analysis": "Analysis"
+    },
+    "sync": {
+      "action": "Sync",
+      "all": "Sync all",
+      "syncing": "Syncing…",
+      "last": "Synced {time}",
+      "repositories": "{count} repositories",
+      "done": "“{name}” synced: {total} repositories ({added} new, {updated} updated, {disconnected} disconnected).",
+      "doneAll": "Connections synced: {count}.",
+      "doneWithErrors": "Connections with errors: {count}. Check each one's error."
+    },
+    "catalog": {
+      "searchPlaceholder": "Search repository…",
+      "connection": "Connection",
+      "allConnections": "All connections",
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "filter": "Filter",
+      "empty": "No repositories to show",
+      "emptyHelp": "Sync a connection to discover its repositories or change the filters.",
+      "repository": "Repository",
+      "visibility": "Visibility",
+      "branch": "Default branch",
+      "private": "Private",
+      "public": "Public",
+      "archived": "Archived",
+      "statuses": {
+        "available": "Available",
+        "assigned": "Assigned",
+        "disconnected": "Disconnected"
+      }
+    },
+    "analysis": {
+      "title": "Automatic analysis",
+      "description": "Defaults for services created from a repository. Each service can change them in its settings.",
+      "branches": "Default branches",
+      "branchesHelp": "Empty = each repo's default branch. Supports `release/*` (one level) and `feat/**` (any depth).",
+      "branchesPlaceholder": "main, release/*",
+      "branchesInvalid": "A pattern cannot contain spaces or characters like ? [ ] { } ! : ~ ^ \\",
+      "tools": "Tools",
+      "toolsHelp": "Copied to every new service; after that each service uses its own.",
+      "toolNames": {
+        "trivy": "Trivy",
+        "syft": "Syft (SBOM)",
+        "gitleaks": "Gitleaks"
+      },
+      "toolHelp": {
+        "trivy": "Vulnerabilities and misconfigurations in dependencies and config.",
+        "syft": "Dependency inventory (SBOM).",
+        "gitleaks": "Secrets exposed in the repository: keys, tokens and passwords."
+      },
+      "saved": "Analysis settings saved.",
+      "readOnly": "Read only: you need permission to change integrations.",
+      "errors": {
+        "invalid": "Check the marked fields.",
+        "branches_too_many": "At most 20 branch patterns.",
+        "branch_empty": "A branch pattern is empty.",
+        "branch_too_long": "Each pattern can be up to 100 characters.",
+        "branch_invalid": "A branch pattern is not valid: no spaces or special characters.",
+        "tools_invalid": "A tool is not supported.",
+        "tools_empty": "Pick at least one tool."
+      }
     }
   },
   "stateIac": {

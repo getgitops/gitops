@@ -32,6 +32,10 @@ vi.mock('#modules/auth', () => ({
   },
 }));
 
+const { spaceMembers } = vi.hoisted(() => ({
+  spaceMembers: { orgAdmin: ['spaces/MINE'] } as Record<string, string[]>,
+}));
+
 vi.mock('#modules/projects', () => ({
   projectService: {
     getProject: async (id: string) =>
@@ -54,10 +58,24 @@ vi.mock('#modules/notifications', async () => {
   const domain = await import('#modules/notifications/domain/notification-channel.domain');
   const { buildChannelTestMessage } =
     await import('#modules/notifications/infrastructure/channel-test-message');
-  const fixture = createChannelsFixture({ transports: { webhook: new FakeChatTransport(true) } });
+  const { createGoogleChatTransport } =
+    await import('#lib/server/infra/notifications/google-chat/google-chat.transport');
+  const fixture = createChannelsFixture({
+    transports: {
+      webhook: new FakeChatTransport(true),
+      'google-chat': createGoogleChatTransport({
+        app: { configured: () => true, send: async () => {} },
+      }),
+    },
+  });
   return {
     ...domain,
     buildChannelTestMessage,
+    // Google Chat spaces each user is a member of (checked with Google in production)
+    googleChatAppService: {
+      canUseSpace: async (userId: string, space: string) =>
+        (spaceMembers[userId] ?? []).includes(space),
+    },
     notificationChannelService: fixture.service,
     fixture,
   };
@@ -120,6 +138,37 @@ describe('/api/notification-channels', () => {
       projectAdmin: { 'project:p1': PROJECT_ADMIN },
     };
     grants.apiKeys = { 'key-p1': PROJECT_ADMIN };
+  });
+
+  it('connects a Google Chat space only for a member of it, and never for a project key', async () => {
+    const create = (locals: Record<string, unknown>, destination: string) =>
+      call(collection.POST, {
+        locals,
+        body: { organizationId: 'org-1', type: 'google-chat', name: 'Space', destination },
+      });
+    const created = await create(as('orgAdmin'), 'spaces/MINE');
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({ destinationMasked: 'spaces/MINE' });
+
+    const refused = await create(as('orgAdmin'), 'spaces/OTHERS');
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({
+      errors: { destination: 'space_not_allowed' },
+    });
+    grants.apiKeys['key-org'] = ORG_ADMIN;
+    expect(
+      (await create({ apiKey: { id: 'key-org', projectId: null, userId: null } }, 'spaces/MINE'))
+        .status,
+    ).toBe(400);
+
+    // moving an existing channel to a space the caller is not in is refused too
+    const { id } = (await (await create(as('orgAdmin'), 'spaces/MINE')).json()) as { id: string };
+    const moved = await call(item.PATCH, {
+      locals: as('orgAdmin'),
+      params: { id },
+      body: { destination: 'spaces/OTHERS' },
+    });
+    expect(moved.status).toBe(400);
   });
 
   it('never returns the destination in clear', async () => {

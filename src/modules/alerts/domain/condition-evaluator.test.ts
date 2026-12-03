@@ -143,6 +143,7 @@ describe('matches', () => {
       analysisId: 'analysis-1',
       serviceId: 'svc-gateway',
       tool: 'trivy',
+      trigger: 'push',
       gitInfo: { repositoryUrl: null, branch: 'main', commit: 'abc', version: null },
       summary: { critical: 2, high: 1, medium: 0, low: 0, unknown: 0, total: 3, secrets: 0 },
       policies: {

@@ -4,6 +4,7 @@ import {
   SLACK_FLOW_COOKIE,
   SLACK_FLOW_COOKIE_PATH,
   SLACK_FLOW_TTL_MS,
+  googleChatAppService,
   notificationChannelService,
   slackAppService,
   slackConnectService,
@@ -11,7 +12,14 @@ import {
 } from '#modules/notifications';
 import type { AlertLocals } from '#lib/server/alerts/access';
 import { CHAT_CHANNEL_TYPES } from '#lib/server/infra/notifications/chat-types';
-import type { AppCardData, ChannelTypeOption, ChannelsSectionData } from '#lib/notifications/types';
+import { isGoogleChatSpaceName } from '#lib/server/infra/notifications/google-chat/google-chat.transport';
+import type {
+  AppCardData,
+  ChannelView,
+  ChannelTypeOption,
+  ChannelsSectionData,
+  GoogleChatSpacesData,
+} from '#lib/notifications/types';
 import {
   canManageChannels,
   createChannel,
@@ -26,6 +34,7 @@ import {
 } from './channels';
 
 const SLACK_SETUP_PATH = '/gitops-settings/slack';
+const GOOGLE_CHAT_SETUP_PATH = '/gitops-settings/google-chat';
 
 /**
  * The integrations and channels of an organization's notification settings; `null` without
@@ -55,35 +64,54 @@ export async function loadChannelsSection(
     channelTypes: channelTypeOptions(availableTypes),
     apps: [
       await slackAppCard(locals, location.organizationId, { canCreate, canDelete, isAdmin }),
-      {
-        provider: 'google-chat',
-        status: 'coming_soon',
-        canInstall: false,
-        canRemove: false,
-        installations: [],
-        setupPath: null,
-      },
+      googleChatAppCard(listed.data.channels, isAdmin),
     ],
     canCreate,
     canUpdate,
     canDelete,
-    // Slack channels can only be created with the Slack app configured: "Add to Slack" is there
     slackConnect: canCreate && availableTypes.includes('slack'),
+    googleChatSpaces:
+      canCreate && availableTypes.includes('google-chat')
+        ? await googleChatSpaces(locals, location)
+        : null,
   };
 }
 
 /**
- * The "new channel" picker: what can be created, and what is not built yet. A type that is built
- * but switched off (Slack without its app) is not offered at all.
+ * The GitOps Google Chat app's spaces for the caller (a person, not an API key): the ones the
+ * app and the caller are both in, marked when the organization already has a channel for them.
+ */
+async function googleChatSpaces(
+  locals: AlertLocals,
+  location: ChannelLocation,
+): Promise<GoogleChatSpacesData | null> {
+  if (locals.apiKey || !locals.user?.id || !googleChatAppService.active()) return null;
+  const view = await googleChatAppService.spacesFor(locals.user.id);
+  if (!view.linked) return { state: 'unlinked' };
+  if ('error' in view) return { state: 'error' };
+  const connected = new Set(
+    await notificationChannelService.destinationsOf(location, 'google-chat').catch(() => []),
+  );
+  return {
+    state: 'ready',
+    spaces: view.spaces.map((space) => ({
+      name: space.name,
+      displayName: space.displayName,
+      connected: connected.has(space.name),
+    })),
+  };
+}
+
+/**
+ * The "new channel" picker: what can be created, what is built but switched off in this
+ * installation (shown disabled, like its integration card), and what is not built yet.
  */
 function channelTypeOptions(availableTypes: readonly string[]): ChannelTypeOption[] {
   const registered = notificationChannelService.registeredTypes() as readonly string[];
   return CHAT_CHANNEL_TYPES.flatMap((type): ChannelTypeOption[] =>
     availableTypes.includes(type)
       ? [{ type, status: 'available' }]
-      : registered.includes(type)
-        ? []
-        : [{ type, status: 'coming_soon' }],
+      : [{ type, status: registered.includes(type) ? 'disabled' : 'coming_soon' }],
   );
 }
 
@@ -110,6 +138,39 @@ async function slackAppCard(
     canRemove: input.canDelete,
     installations,
     setupPath: !enabled && input.isAdmin ? SLACK_SETUP_PATH : null,
+  };
+}
+
+/**
+ * The GitOps Google Chat app, like the Slack app: `disabled` until Google Chat is on
+ * (`GOOGLE_CHAT_ENABLED`) and the app is configured (`GOOGLE_CHAT_APP_*`), `installed` once the
+ * organization has a space connected through it, `available` otherwise. Webhook channels don't
+ * count: they work without the app.
+ */
+function googleChatAppCard(channels: ChannelView[], isAdmin: boolean): AppCardData {
+  const registered = notificationChannelService.registeredTypes().includes('google-chat');
+  const active = registered && googleChatAppService.active();
+  const installations = channels
+    .filter(
+      (channel) =>
+        channel.type === 'google-chat' &&
+        isGoogleChatSpaceName(channel.destinationMasked) &&
+        channel.disabledReason !== 'integration',
+    )
+    .map((channel) => ({ id: channel.id, name: channel.name }));
+  return {
+    provider: 'google-chat',
+    status: !registered
+      ? 'coming_soon'
+      : !active
+        ? 'disabled'
+        : installations.length > 0
+          ? 'installed'
+          : 'available',
+    canInstall: false,
+    canRemove: false,
+    installations,
+    setupPath: registered && !active && isAdmin ? GOOGLE_CHAT_SETUP_PATH : null,
   };
 }
 
@@ -153,6 +214,59 @@ export function channelActions(resolve: (event: ActionEvent) => Promise<ChannelL
           ? { channelSecret: { channelId: result.data.id, secret: result.data.signingSecret } }
           : {}),
       };
+    },
+
+    /**
+     * Connects Google Chat spaces picked in the app's space picker: one channel per space, named
+     * after it. Spaces the organization already has are skipped; each one is checked again.
+     */
+    async connectGoogleChatSpaces(event: ActionEvent) {
+      const location = await resolve(event);
+      const form = await event.request.formData();
+      const locale = String(form.get('locale') ?? '');
+      const picked = [...new Set(form.getAll('space').map(String))];
+      const userId = event.locals.user?.id;
+      if (!userId || event.locals.apiKey || location.scope !== 'organization') {
+        return fail(403, { channelForm: 'google-chat', channelError: 'Forbidden' });
+      }
+      if (picked.length === 0) {
+        return fail(400, {
+          channelForm: 'google-chat',
+          channelError: 'Invalid channel',
+          channelErrors: { space: 'required' },
+        });
+      }
+      const view = await googleChatAppService.spacesFor(userId);
+      const names = new Map(
+        view.linked && 'spaces' in view
+          ? view.spaces.map((space) => [space.name, space.displayName])
+          : [],
+      );
+      const existing = new Set(
+        await notificationChannelService.destinationsOf(location, 'google-chat').catch(() => []),
+      );
+      let connected = 0;
+      for (const space of picked) {
+        if (existing.has(space)) continue;
+        const name = (names.get(space) ?? space).slice(0, 80);
+        const result = await createChannel(event.locals, location, {
+          type: 'google-chat',
+          name,
+          destination: space,
+          locale,
+          enabled: true,
+        });
+        if (!result.ok) {
+          return fail(result.status, {
+            channelForm: 'google-chat',
+            channelError: result.error,
+            channelErrors: result.errors ?? {},
+            googleChatConnected: connected,
+          });
+        }
+        connected += 1;
+      }
+      return { googleChatConnected: connected };
     },
 
     /**

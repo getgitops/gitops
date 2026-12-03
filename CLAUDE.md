@@ -55,8 +55,12 @@ The roadmap is in `IDEAS.md`. Do not describe roadmap items as implemented featu
 
 Environment variables are declared in `src/env.ts` and documented in `.env.example`; Google SSO uses the
 `GOOGLE_SSO_*` variables described above, "Add to Slack" uses `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`,
-and the `/gitops` Slack command also needs `SLACK_SIGNING_SECRET`. `GITOPS_ENVIRONMENT` (`local` | `development` | `production`) picks the favicon
-(`static/favicons/`), see `src/lib/server/app-environment.ts`.
+the `/gitops` Slack command also needs `SLACK_SIGNING_SECRET`, and Google Chat channels need
+`GOOGLE_CHAT_ENABLED=true` **and** the Google Chat app configured (`GOOGLE_CHAT_APP_CREDENTIALS` /
+`GOOGLE_CHAT_APP_PROJECT_NUMBER` and a restart). Google Chat is off by default and must be explicitly enabled.
+Local development through Cloudflare Quick Tunnels works without setup; to use other tunnel hosts (a named
+tunnel on your own domain), list them in `DEV_ALLOWED_HOSTS` (comma-separated). `GITOPS_ENVIRONMENT`
+(`local` | `development` | `production`) picks the favicon (`static/favicons/`), see `src/lib/server/app-environment.ts`.
 
 Email notification templates (`src/notifications/`) are read from disk at runtime; the Docker image copies them so emails can be sent from the container.
 
@@ -202,6 +206,138 @@ header, preventing bypasses when running behind a proxy that rewrites Host heade
 origin of the absolute links in emails (`absoluteUrl()`); only under `vite dev` do those links use
 the origin of the requests the dev server receives instead (`rememberDevOrigin()` in
 `hooks.server.ts`), so they work on port 5173 whatever `ORIGIN` says.
+
+Git providers (ADR 0007): `$modules/git-providers` holds the GitHub App integration, the
+repository catalog, its assignment to projects and the analysis queue: `readGithubAppConfig()` (`GITHUB_APP_*`; a missing or invalid value disables it and logs
+the reason once, never the secrets), the neutral `GitProvider` interface (installation, repository
+listing, clone credentials scoped to one repository, `userCanAccessInstallation`) with
+`GitProviderError` short codes, `GithubProvider` (App JWT and installation tokens cached in memory,
+retries and rate-limit handling), `getGitProvider('github')` (null when not configured) and
+`FakeGitProvider` in `application/testing.ts` for tests. The App manifest and setup guide are in
+`docs/github-app/`.
+
+Webhook (#154): `POST /api/integrations/github/webhook` is public in `hooks.server.ts` and exempt from
+the Origin check (`CSRF_EXEMPT_PATHS`); it is authenticated only by `X-Hub-Signature-256`
+(`verifyGithubSignature`: HMAC-SHA256 of the raw body with `GITHUB_APP_WEBHOOK_SECRET`, constant
+time, checked before parsing; 404 if the App is off, 413 over 25 MB, 401 on a bad signature).
+Deliveries are deduplicated by `X-GitHub-Delivery` in memory (`WebhookDeliveries`, 24 h, 10 000
+entries, on `globalThis`; a duplicate answers 200 `{ duplicate: true }`), `ping` answers 200 and
+real events answer 202 and are processed asynchronously (errors logged without payload).
+`parseGithubEvent` maps payloads to the neutral `GitProviderEvent` union (`domain/git-events.ts`;
+unused events and pushes to tags or deleted branches become null) and `GitWebhookService`
+(`gitWebhookService`) finds the connection by `(provider, installationExternalId)`: `installation`
+events update the status (`deleted` removed, `suspend`/`unsuspend`, `new_permissions_accepted`
+clears `lastError`); `installation_repositories`, `repository` and `push` go to the injected
+`GitEventHandlers`, skipped for removed connections. Those handlers (catalog sync #155, analysis
+queue #158): `gitWebhookService` is wired with `gitRepositoryService.eventHandlers(loggingEventHandlers)`,
+so `installation_repositories` syncs that connection, `repository` events update the catalog row
+(renamed, archived/unarchived, privatized/publicized; deleted/transferred disconnect it),
+`connectionRemoved` disconnects the repositories and `push` still only logs. Fixtures in
+`test/fixtures/github/`.
+
+Connections (#153): `GitConnectionEntity` (GitDB `git_connections`) is one provider installation of
+an organization, any number per organization and provider; `(provider, externalId)` belongs to one
+organization (checked by the service) and nothing secret is stored. `status` is `active`,
+`suspended` or `removed` (removing never deletes the row), `lastError` holds short codes.
+`gitConnectionService` (`GitConnectionService`, over `GitProviderGateway` so tests use
+`FakeGitProvider` and `InMemoryGitConnectionRepository`) does `listByOrganization`, `beginConnect`
+(install URL `{GITHUB_WEB_URL}/apps/<slug>/installations/new?state=`, `state` = `signToken('git-connect',
+{ organizationId, userId, nonce }, 15 min)` with `GITDB_ENCRYPTION_KEY`), `completeConnect` (the ADR
+steps 1 to 4: valid state of the same user with a single-use nonce kept in memory per process, OAuth
+`code` proving access to the installation, installation read with the App JWT, then create,
+reactivate or `installation_taken`; `setup_action=update` on an existing connection of the same
+organization only returns it and needs no `code`), `rename` and `remove` (another organization's id
+is `not_found`). Failures are `GitConnectionError` with short codes shown as
+`integrations.errors.<code>`. Permissions:
+`organization:integrations:{read,create,update,delete,all}` (Organization Admin `all`; existing
+roles are not migrated); the layout flag is `canReadOrgIntegrations`. Page
+`/org/<org>/settings/integrations` (sidebar "Integraciones"): list, rename, remove (type the name;
+the App must then be uninstalled on GitHub, linked from "Gestionar en GitHub") and "Añadir conexión",
+whose `?/connect` action is a plain form that redirects (303) to GitHub, so it works without
+JavaScript; results come back as `?connected=<id>` / `?error=<code>` and show as toasts. The App's
+setup URL is `/integrations/github/setup` (bare layout, needs a session, not public in
+`hooks.server.ts`): it checks `organization:integrations:create` in the organization of the `state`,
+calls `completeConnect` and redirects to the page above; without a valid state (installed from
+github.com) it explains that the connection starts from GitOps. It never logs `code` or `state`.
+A signed-out user is sent to login and comes back to it with its full query (`return-to.ts`).
+
+Analysis settings (#156): organization defaults live in `GitProviderSettingsEntity`
+(`git_provider_settings`, one row per organization kept by `AnalysisSettingsService`; no row = defaults
+`branches: []` and tools trivy/syft/gitleaks, nothing is written on read). A service created from a repository
+(`assignToProject`) gets the organization's default `tools` copied into its own `tools` column; from then on the
+service decides (`updateServiceSettings` writes that column). `CodeReportServiceEntity.analysisSettings`
+(`{ autoAnalyze, branches | null }`, null = inherit; `autoAnalyze` is on without an override) holds the rest.
+`domain/analysis-settings.ts` has the validation (max 20 patterns of 1-100 chars, no whitespace or `? [ ] { } ! : ~ ^ \`;
+`*` stays inside a path segment, `**` crosses `/`, via `minimatch` without braces/extglobs/negation; tools in
+`ANALYSIS_TOOLS`, a stored `sbom` counts as `syft`), `resolveAnalysisSettings` and the pure
+`shouldAnalyze(push, repository, effective)` -> `{ analyze, reason }` (`ok`, `auto_disabled`, `branch_not_matched`,
+`archived`, `not_assigned`, `disconnected`; no patterns = the push payload's current default branch). The `push`
+webhook handler (`PushAnalysisService`) finds the repository by `(connectionId, externalId)`, evaluates and logs the
+decision (never commit messages) and calls `onPushAccepted` in `index.ts`, a no-op where #158 enqueues. Permissions:
+organization defaults use `organization:integrations:read|update` (tab "Análisis" of `/settings/integrations`,
+`?/saveAnalysisDefaults`); a service's card "Análisis automático" (only with `source`) uses
+`project:codereport:reports:update` (`?/saveAnalysisSettings`). Branch patterns go through `BranchPatternsField`:
+a `TagInput` with hidden inputs once hydrated, a comma separated text input (`branchesText`) before that and without JS.
+
+Repository catalog and assignment (#155): `GitRepositoryEntity` (`git_repositories`, unique
+`(connectionId, externalId)` kept by the service; `externalId` is the provider's id, never the name)
+has `status` `available` | `assigned` | `disconnected`, plus `projectId` / `serviceId` once assigned.
+`gitRepositoryService.syncConnection(id)` reconciles `provider.listRepositories` with the catalog
+(new rows `available`, known rows refreshed, missing ones `disconnected` keeping project and service,
+returning ones `assigned` again if their service still exists, else `available`); it only writes
+the rows that change (a row's `lastSyncedAt` moves with its changes, the connection's one on every
+successful sync), dedupes concurrent syncs of one connection, refuses `removed` connections and
+records `connection_suspended` or the `GitProviderError` code in `connection.lastError` (cleared
+on success). `syncOrganization` runs the active ones in series. A connection is synced right after
+`/integrations/github/setup` (also `setup_action=update`, in the background; the page shows
+"Sincronizando…" while `lastSyncedAt` is empty), from the page (`?/sync`, `?/syncAll`, which wait and
+answer with the summary) and by webhooks. `gitConnectionService.remove` calls `onRemoved`, which
+disconnects the repositories. The catalog is shown in the "Repositorios" tab of
+`/org/<org>/settings/integrations` (GET filters `connection`, `status`, `q`).
+`code_report_services.source` (`{ provider, connectionId, repositoryId }`, null for CLI-only
+services and existing rows) links a service to its repository. `repositoryAssignmentService`
+(`assignToProject`, `unassign`, `listAvailableForProject`) creates one service per repository
+(slug from the repository name, suffix `-2`, `-3`… to be unique across **all** projects, which
+`createService` now enforces too), with per-repository error codes (`not_available`, `not_found`
+also for another organization's repository, `service_linked`…) and one operation at a time per
+process; a repository belongs to one project (v1), and a `serviceId` option links it to an existing
+service of the project that has no `source`. `unassign` returns the repository to `available`
+(a `disconnected` one stays so) and either deletes the service or clears its `source`. `registerGitProviders()` (once per
+process, from `hooks.server.ts`) subscribes to `code_report.service.deleted` and `project.deleted`: the
+repository of a deleted service, or every repository of a deleted project, goes back to `available`
+(a `disconnected` one stays so) with `projectId`/`serviceId` null; reads never write. The services page of
+Code Report (project) has "Añadir repositorios" (modal posting to `?/addRepositories`), a repository
+badge on each service with `source` ("Desconectado" if its repository is) and the service page has
+"Quitar repositorio" (`?/removeRepository`, optionally deleting the service). Permissions:
+`project:codereport:repositories:{read,create,delete,all}` (`all` for project admins; existing roles
+are not migrated; read lists, create assigns, delete unassigns, no organization permission needed)
+and `organization:integrations:update` to sync. **Extension point for #158:**
+`RepositoryAssignmentService` takes `onAssigned(assignment)` in its constructor (wired to
+`onRepositoryAssigned` in `index.ts`, which only logs); the analysis queue enqueues the initial
+analysis there.
+
+Analysis queue and workers (#158, #159): `AnalysisQueue` (domain port) has `InMemoryAnalysisQueue`
+(infrastructure/queue, one per process on `globalThis`; jobs hold ids and refs, never tokens), shaped so a Redis
+queue can replace it. `AnalysisJobService` (`analysisJobService`) is the only writer: `enqueue` creates one `queued`
+analysis per tool and coalesces one pending job per service and branch (a newer push replaces its SHA); `claim`
+hands out `manual` > `push` > `initial_sync` (FIFO inside each), moves analyses to `in_progress` and limits initial
+analyses per organization; lease and heartbeat expire jobs, `fail` retries up to 3 attempts (30 s, 2 min backoff).
+Triggers (`analysis-triggers.ts`): `push` (`PushAnalysisService` after `shouldAnalyze`), `manual` ("Analizar
+ahora", `ManualAnalysisService`) and `initial_sync` (`onRepositoryAssigned`); the CLI and the GitHub Action stay
+`ci`. The queue is lost on restart: startup marks analyses left `queued`/`in_progress` as `failed` with
+`interrupted`, so **GitOps runs a single replica**. Internal worker API: `POST /api/internal/analysis-jobs/claim`
+and `/{id}/{heartbeat,token,result,complete,fail}`, authenticated only by `ANALYSIS_WORKER_TOKEN` (constant-time,
+503 `workers_not_configured` without it, refused outside that prefix), actor `worker:<X-Worker-Id>`, 409
+`lease_lost`; `token` returns an installation token scoped to the job's repository; contract in
+`docs/analysis-workers.md`. Workers live in the separate repo `getgitops/gitops-worker` (image
+`ghcr.io/getgitops/gitops-worker`, no GitDB access; scanning logic shared via `@getgitops/scanner`).
+Variables: `GITHUB_APP_*`, `GITHUB_API_URL`/`GITHUB_WEB_URL`, `ANALYSIS_WORKER_TOKEN`, `ANALYSIS_WORKERS_ENABLED`
+(false: nothing queued, UI says so), `ANALYSIS_INITIAL_SYNC_CONCURRENCY` (2), `ANALYSIS_QUEUE_MAX` (1000) and
+`BODY_SIZE_LIMIT` (25 MB in the image; bigger results get 413). Domain events (#162): `git_provider.connection.{created,
+suspended,removed,sync_failed}` and `git_provider.repository.{assigned,unassigned,disconnected}` (payloads with ids and
+names only, no tokens or installation ids; `provider-events.ts`), plus `trigger` and `interrupted` handling in
+`code_report.analysis.failed`; all are in the event catalog and usable as alert conditions. User docs live in
+gitops-web (`/docs/github`, `/docs/analysis-workers`).
 
 ## State IaC
 
@@ -361,8 +497,10 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   three tabs (**Integraciones** / **Canales** / **Email externo**; without JavaScript all sections
   stack vertically): (1) **Integraciones** shows Slack (status: `available` with "Add to Slack"
   button if credentials set, `disabled` if only `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` or only
-  `SLACK_SIGNING_SECRET`, `coming_soon` for Google Chat) and an install button for the `/gitops`
-  command when `SLACK_SIGNING_SECRET` is set; (2) **Canales** (organization-only, `NotificationChannelEntity`),
+  `SLACK_SIGNING_SECRET`) and Google Chat (status: `available`/`installed` with `GOOGLE_CHAT_ENABLED=true` and the app configured, showing
+  config status and setup path at `/gitops-settings/google-chat` for GitOps admins; `disabled` otherwise,
+  asking an admin to set it up). The modal also shows an install button for the `/gitops` Slack command
+  when `SLACK_SIGNING_SECRET` is set. (2) **Canales** (organization-only, `NotificationChannelEntity`),
   created in a separate modal, with options to test, rotate secret and delete; (3) **Email externo**
   (allowed domains and external recipient management). Forms post to `/org/<org>/settings/alerts/settings`
   actions. Projects have no notification settings of their own (#119): the project alert list shows
@@ -384,17 +522,18 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
 
   `type` is `webhook`, `slack` or `google-chat`; a type is available only once its transport is
   registered with `registerChatTransport()` (`#lib/server/infra/notifications/chat-notification.ts`)
-  in the composition root (`$modules/notifications/index.ts`); today `webhook` and `slack` are, and
-  tests use `FakeChatTransport`. `canCreateType` (service option) switches a built type off for new
-  channels: Slack needs `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` (`slackConnectService.isConfigured()`),
-  otherwise it is refused (`type_disabled`) and left out of the new channel type picker, and the
-  existing Slack channels count as disconnected (`integration_disabled`) and deliver nothing until
-  the variables are back. `availableTypes()` lists types that can be created (transport
-  registered and type enabled, organization-only), while `registeredTypes()` lists types with a
-  transport. Providers with incoming webhooks on a fixed host (Slack, Google Chat) only write a
-  formatter: `createFixedHostChatTransport({ rule, format })` (`chat-webhook.transport.ts`) does
-  the URL rule, guarded fetch and `postJson`; `truncateText` (`chat-format.ts`) is shared for
-  provider length limits.
+  in the composition root (`$modules/notifications/index.ts`); all three are registered, and tests use `FakeChatTransport`.
+  `canCreateType` (service option) switches a built type off: Slack needs `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET`
+  (`slackConnectService.isConfigured()`), and Google Chat needs `GOOGLE_CHAT_ENABLED=true` **and** the
+  Google Chat app configured (`GOOGLE_CHAT_APP_*`, like its integration card, both required) (`isGoogleChatEnabled() && googleChatAppConfigured()`, read on every call, in `src/modules/notifications/infrastructure/config/google-chat.config.ts`;
+  disabled by default and requires a restart to toggle). While a type is off, creating it is refused (`type_disabled`) and
+  it shows disabled ("Desactivado") in the new channel type picker; its existing channels count as disconnected (`integration_disabled`: they
+  deliver nothing, alerts can't add them, `channel_disconnected`, and alerts whose only destination they are show as paused)
+  until the variables are back. Nothing is written when a type is switched off. `availableTypes()` lists types that can be
+  created (transport registered and type enabled, organization-only), while `registeredTypes()` lists types with a transport.
+  Providers with incoming webhooks on a fixed host (Slack, Google Chat) only write a formatter:
+  `createFixedHostChatTransport({ rule, format })` (`chat-webhook.transport.ts`) does the URL rule, guarded fetch
+  and `postJson`; `truncateText` (`chat-format.ts`) is shared for provider length limits.
 
   UI components (`#lib/components/notifications/`): `IntegrationsSection` (integration cards with
   status and install/setup links), `ChannelForm` (create/edit modal), `ChannelList` (list with
@@ -425,7 +564,9 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   It is computed, never stored. When an organization removes its last Slack workspace (`removeSlackWorkspace()`),
   `disableForIntegration()` disables all enabled Slack channels with `disabledReason: 'integration'`; when Slack
   is installed again, `restoreForIntegration()` enables only those back (ones manually disabled or failed stay
-  as they are). `deliver()` only sends to `connected` channels, the views (`toView()`, alert channel options)
+  as they are). Similarly, when the Google Chat app is removed from a space, channels for that space are disabled
+  with `disabledReason: 'integration'`, and when the app is added back, only those channels are restored.
+  `deliver()` only sends to `connected` channels, the views (`toView()`, alert channel options)
   carry it, and the settings list badges `integration_disabled`.
 
 - Paused alerts and delivery status: `alertDelivery()` (`#lib/alerts/delivery.ts`, shared with the
@@ -522,8 +663,63 @@ in `docs/adr/0001-event-bus-and-alerts.md`.
   ```
 
   Then open `https://localhost:5173` and register `https://localhost:5173/notifications/slack/callback`
-  in the test Slack app. See `.env.example` for details.
+  in the test Slack app. The dev server automatically accepts quick Cloudflare tunnels (`*.trycloudflare.com`);
+  to use other tunnel hosts (a named tunnel on your own domain), list them in `DEV_ALLOWED_HOSTS`
+  (comma-separated, e.g., `myapp.example.com`). See `.env.example` for details.
 
+- Google Chat (`#lib/server/infra/notifications/google-chat/`, #98): Incoming Webhook of a space,
+  unsigned. `validateGoogleChatWebhookUrl()` adds to the fixed-host rule (`chat.googleapis.com`) the
+  exact shape `/v1/spaces/<space>/messages` with `key` and `token` (only `threadKey` /
+  `messageReplyOption` may also be there). `buildGoogleChatPayload()` builds Cards v2 (`cardsV2`):
+  header (alert, summary or event label; plain text), a section with organization, location and date
+  (UTC), a `Changes` section, the fields as `decoratedText` (up to 30), "View in GitOps" button and
+  the note. Card text values are escaped with `escapeGoogleChatHtml()` (Google Chat parses a small
+  HTML subset) and the `text` fallback swaps `<`/`>` for look-alikes so data can't mention
+  (`<users/all>`) or link. Messages of an alert share a thread (`threadKey=gitops-alert-<id>`,
+  `REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD`).
+
+  Google Chat is off by default: a GitOps admin enables it with `GOOGLE_CHAT_ENABLED=true` **and** the Google
+  Chat app (both required, environment variables, restart required). Then each organization
+  can create Google Chat channels from their alert settings, with the app (`/gitops channel`, space picker) or an
+  Incoming Webhook URL from a space (space name → Apps & integrations → Webhooks → Add webhook).
+  When disabled, existing channels are disconnected and alerts that only post to them are paused; they come back on
+  when both are enabled again. The admin page `/gitops-settings/google-chat` (links from IntegrationsSection card when
+  Google Chat is registered but not enabled, for `cluster-admin` only) shows the status and setup instructions.
+
+- Google Chat app (`googleChatAppService` in `$modules/notifications`): **required** for Google Chat, needs
+  `GOOGLE_CHAT_ENABLED=true` plus `GOOGLE_CHAT_APP_CREDENTIALS` (service account JSON key: path, JSON or
+  base64) and `GOOGLE_CHAT_APP_PROJECT_NUMBER` (`readGoogleChatAppConfig()`; only one set or an
+  unreadable key counts as not configured). A channel's destination is then either a webhook URL
+  or a space name (`spaces/…`, shown unmasked: not a secret) that `GoogleChatApiClient` posts to
+  with an app token (`chat.bot`, JWT bearer grant, cached). `POST /api/google-chat/events` (no
+  session, CSRF exempt, allowed in `hooks.server.ts`) checks Google's bearer token with
+  `GoogleChatRequestVerifier` (project number audience from `chat@system.gserviceaccount.com`, or
+  endpoint URL audience as a Google ID token of that account) and answers: in a space, how to
+  connect it; in a direct message, a signed 10-minute link to `/notifications/google-chat/link`
+  (needs a session, returnable after login) that links the Chat user (`authProviders` entry
+  `google-chat` = numeric user id). **A space can only become a destination for a member of it**:
+  `canUseSpace()` asks Google (`spaces.members.get` with the user's linked Chat id, or their Google
+  sign-in `sub`) on every create or destination change in `#lib/server/notifications/channels.ts`
+  (`space_not_allowed`; API keys without a user can't). The new channel modal lists the caller's
+  spaces where the app is too (`spacesFor()`, cached 1 min) and `connectGoogleChatSpaces` creates
+  one channel per picked space. Removing the app from a space (`REMOVED_FROM_SPACE`) disables its
+  channels in every organization (`disableDestination()`, reason `integration`), and adding it back
+  (`ADDED_TO_SPACE`) restores them. Slash command `/gitops` (registered in the Chat API
+  configuration; any command id; slash command events or `APP_COMMAND`): `login` (the link, private),
+  `status` (linked account and the organizations, only visible ones, where the space is connected)
+  and `channel` (in a space: a dialog with name, language and the organizations where the linked
+  user has `organization:notifications:create` and the space is not connected yet; the submission
+  is checked again and creates the channel through `connectGoogleChatSpaceAs()` in
+  `#lib/server/notifications/channels.ts`, as that user, then posts the test message). Replies to
+  commands are private (`privateMessageViewer`). The app must be a classic Chat app, **not** a
+  Workspace add-on (a console checkbox fixed at the first save): add-on requests are signed by
+  `service-<project number>@gcp-sa-gsuiteaddons…` and use another event format, and are refused
+  (logged as `[google-chat] request refused` with the token's issuer, audience and email). The
+  integration card is `disabled` until the app is active, `installed` while the organization has
+  a space channel not disabled by the app's removal, `available` otherwise. In dev behind a tunnel,
+  `rememberDevOrigin()` keeps `ORIGIN` when the request's host is its host (the tunnel serves
+  http), so signed audiences and links stay https; `vite.config.ts` allows `*.trycloudflare.com`
+  and `DEV_ALLOWED_HOSTS`.
 - `ChannelMessage` (built by `buildAlertChannelMessage(input, locale)`): `fields` leave out what
   the message says elsewhere: `occurredAt`, `location` (project or organization, and any field with
   that name), and `changedFields` when `changes` (translated label + before/after) exists.
@@ -722,7 +918,7 @@ The root layout (`+layout.server.ts`) calculates granular read permissions for e
 passes them to the AppSidebar component, which filters sidebar items based on specific resource permissions:
 
 - **Project level:** `project:project:read`, `project:users:read`, `project:roles:read`, `project:server-keys:read`, `project:audit:read`, `project:alerts:read`, `project:notifications:read`, plus module-specific permissions: `project:vault:secrets:read`, `project:vault:environments:read`, `project:codereport:reports:read`, `project:codereport:dependencies:read`, `project:codereport:vulnerabilities:read`, `project:stateiac:stacks:read`, `project:stateiac:states:read`, `project:stateiac:history:read`. High-level read flags combine granular permissions with OR logic (e.g., `canReadProjectVault = canReadProjectVaultSecrets || canReadProjectVaultEnvironments`)
-- **Organization level:** `organization:projects:read`, `organization:users:read`, `organization:roles:read`, `organization:settings:read`, `organization:backups:read`, `organization:server-keys:read`, `organization:audit:read`, `organization:events:read`, `organization:alerts:read`, `organization:notifications:read`
+- **Organization level:** `organization:projects:read`, `organization:users:read`, `organization:roles:read`, `organization:settings:read`, `organization:backups:read`, `organization:server-keys:read`, `organization:audit:read`, `organization:events:read`, `organization:alerts:read`, `organization:notifications:read`, `organization:integrations:read`
 
 This ensures the UI only displays navigation items for sections the user has permission to view.
 
@@ -732,7 +928,7 @@ Permissions always include their scope as a prefix (e.g., `organization:projects
 
 - **GitOps Admin** (`cluster-admin`) — grants vault, openreport, stateiac full access
 - **GitOps User** (`cluster-user`) — no inherent permissions; base role for system-level access
-- **Organization Admin** — all org-level permissions: projects, users, roles, settings, backups, server-keys, audit, events, alerts, notifications
+- **Organization Admin** — all org-level permissions: projects, users, roles, settings, backups, server-keys, audit, events, alerts, notifications, integrations
 - **Organization Developer** — read/create/update projects only
 - **Project Admin** — all project-level permissions: project metadata, users, roles, server-keys, audit, alerts, notifications; plus all module permissions: vault secrets/environments, codereport reports/dependencies/vulnerabilities, stateiac stacks/states/history
 - **Project Developer** — read/create/update project resources; no deletion or admin; granular module access; reads alerts

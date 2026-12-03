@@ -52,4 +52,18 @@ describe('isCsrfForbidden', () => {
     });
     expect(isCsrfForbidden(req, url)).toBe(true);
   });
+
+  it('lets the signed GitHub webhook through without Origin or content type', () => {
+    for (const type of [null, 'application/json', 'application/x-www-form-urlencoded']) {
+      const { request: req, url } = request('/api/integrations/github/webhook', { type });
+      expect(isCsrfForbidden(req, url)).toBe(false);
+    }
+  });
+
+  it('exempts the internal analysis worker API (bearer token, bodiless POSTs)', () => {
+    const { request: req, url } = request('/api/internal/analysis-jobs/abc/heartbeat', { origin: null, type: null });
+    expect(isCsrfForbidden(req, url)).toBe(false);
+    const other = request('/api/internal/analysis-jobsx', { origin: null, type: null });
+    expect(isCsrfForbidden(other.request, other.url)).toBe(true);
+  });
 });

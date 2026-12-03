@@ -21,6 +21,7 @@ function completedPayload(
     analysisId: 'analysis-1',
     serviceId: 'service-1',
     tool: 'trivy',
+    trigger: 'push',
     gitInfo: { repositoryUrl: null, branch: 'main', commit: 'abc', version: null },
     summary: { critical: 2, high: 1, medium: 0, low: 0, unknown: 0, total: 3, secrets: 0 },
     policies: { status: 'compliant', totalViolations: 0, blockingFailures: 0, failedPolicyIds: [] },
@@ -142,6 +143,30 @@ describe('catalog helpers', () => {
     expect(getFieldValue({ type, payload }, 'gitInfo.branch')).toBeUndefined();
     // a real payload path that is not exposed in the catalog is not filterable
     expect(getFieldValue({ type, payload }, 'analysisId')).toBeUndefined();
+  });
+});
+
+describe('git provider events', () => {
+  it('marks only the failures worth an alert as alertable', () => {
+    const alertable = listAlertableEvents({ module: 'git_providers' }).map((d) => d.type);
+
+    expect(alertable.sort()).toEqual([
+      'git_provider.connection.removed',
+      'git_provider.connection.suspended',
+      'git_provider.connection.sync_failed',
+      'git_provider.repository.disconnected',
+    ]);
+    expect(getEventDefinition('code_report.analysis.queued').alertable).toBe(false);
+  });
+
+  it('scopes connection events to the organization and repository events to the project', () => {
+    expect(getEventDefinition('git_provider.connection.removed').scope).toBe('organization');
+    expect(getEventDefinition('git_provider.repository.disconnected').scope).toBe('project');
+  });
+
+  it('filters analyses by trigger', () => {
+    const event = { type: 'code_report.analysis.completed' as const, payload: completedPayload() };
+    expect(getFieldValue(event, 'trigger')).toBe('push');
   });
 });
 

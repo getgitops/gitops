@@ -45,11 +45,15 @@ export type ChannelView = {
   rotationEndsAt: string | null;
 };
 
-/**
- * A type in the "new channel" picker: `available` can be created now, `coming_soon` is not built
- * yet. Types that are built but switched off (Slack without its app configured) are left out.
- */
-export type ChannelTypeOption = { type: string; status: 'available' | 'coming_soon' };
+export type ChannelTypeOption = { type: string; status: 'available' | 'disabled' | 'coming_soon' };
+
+export type GoogleChatSpacesData =
+  | { state: 'unlinked' }
+  | { state: 'error' }
+  | {
+      state: 'ready';
+      spaces: Array<{ name: string; displayName: string; connected: boolean }>;
+    };
 
 /** The notification settings of an organization: its integrations and its channels. */
 export type ChannelsSectionData = {
@@ -61,9 +65,8 @@ export type ChannelsSectionData = {
   canCreate: boolean;
   canUpdate: boolean;
   canDelete: boolean;
-  /** "Add to Slack" is available (Slack app configured and the caller can create channels). */
   slackConnect: boolean;
-  /** Integrations with chat providers (the GitOps Slack app and, later, others): one card each. */
+  googleChatSpaces: GoogleChatSpacesData | null;
   apps: AppCardData[];
 };
 
@@ -71,12 +74,6 @@ export type ChannelsSectionData = {
 export const APP_PROVIDERS = ['slack', 'google-chat'] as const;
 export type AppProvider = (typeof APP_PROVIDERS)[number];
 
-/**
- * - `installed`: connected to at least one workspace;
- * - `available`: configured, not connected yet;
- * - `disabled`: the installation lacks its configuration (`SLACK_*` variables);
- * - `coming_soon`: not built yet.
- */
 export type AppStatus = 'installed' | 'available' | 'disabled' | 'coming_soon';
 
 export type AppCardData = {
@@ -84,9 +81,7 @@ export type AppCardData = {
   status: AppStatus;
   canInstall: boolean;
   canRemove: boolean;
-  /** Where it is installed (Slack workspaces); still listed, and removable, while disabled. */
   installations: { id: string; name: string }[];
-  /** Shown to GitOps admins while the integration is disabled; `null` for everyone else. */
   setupPath: string | null;
 };
 
@@ -96,8 +91,8 @@ export type ChannelsFormResult = {
   channelError?: string;
   channelErrors?: Record<string, string>;
   channelSaved?: string;
+  googleChatConnected?: number;
   channelDeleted?: string;
   channelTest?: { channelId: string; sent: boolean; error: string | null };
-  /** Signing secret just created or rotated: shown once, never readable again. */
   channelSecret?: { channelId: string; secret: string; rotated?: boolean };
 } | null;

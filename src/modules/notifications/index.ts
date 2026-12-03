@@ -8,8 +8,10 @@ import {
   notify,
   registerChatTransport,
 } from '#lib/server/infra/notifications';
+import { mailLocale, translator } from '#lib/server/infra/notifications/i18n';
 import { createWebhookTransport } from '#lib/server/infra/notifications/webhook/webhook.transport';
 import { createSlackTransport } from '#lib/server/infra/notifications/slack/slack.transport';
+import { createGoogleChatTransport } from '#lib/server/infra/notifications/google-chat/google-chat.transport';
 import { eventBus } from '#lib/server/events';
 import { isRetryableWebhookError, webhookRetryAfter } from '#lib/server/infra/http/webhook-request';
 import { RateLimiter } from '#lib/server/infra/rate-limit';
@@ -25,6 +27,14 @@ import {
 import { createChannelCipher } from './infrastructure/crypto/channel-cipher';
 import { readWebhookChannelConfig } from './infrastructure/config/webhook.config';
 import { readSlackAppConfig } from './infrastructure/config/slack-app.config';
+import { isGoogleChatEnabled } from './infrastructure/config/google-chat.config';
+import {
+  googleChatAppStatus,
+  readGoogleChatAppConfig,
+} from './infrastructure/config/google-chat-app.config';
+import { GoogleChatApiClient } from './infrastructure/google-chat/google-chat-api.client';
+import { GoogleChatRequestVerifier } from './infrastructure/google-chat/google-chat-request.verifier';
+import { GoogleChatAppService } from './application/google-chat-app.service';
 import { SlackOAuthClient } from './infrastructure/slack/slack-oauth.client';
 import { SlackConnectService } from './application/slack-connect.service';
 import { SlackAppService } from './application/slack-app.service';
@@ -72,10 +82,19 @@ export const notificationSettingsService = new NotificationSettingsService(
   externalRecipientService,
 );
 
-// transports of the channel types this build supports; Slack (#97) and Google Chat (#98) add
-// theirs here. Registering again on HMR just replaces the previous one
 registerChatTransport('webhook', createWebhookTransport(readWebhookChannelConfig()));
 registerChatTransport('slack', createSlackTransport());
+const googleChatApi = new GoogleChatApiClient(() => readGoogleChatAppConfig());
+const googleChatAppConfigured = () => googleChatAppStatus().configured;
+registerChatTransport(
+  'google-chat',
+  createGoogleChatTransport({
+    app: {
+      configured: googleChatAppConfigured,
+      send: (space, payload, params) => googleChatApi.createMessage(space, payload, params),
+    },
+  }),
+);
 
 const CHANNEL_QUEUE_KEY = Symbol.for('gitops.notifications.channel-queue');
 const CHANNEL_SHUTDOWN_KEY = Symbol.for('gitops.notifications.channel-shutdown');
@@ -119,8 +138,12 @@ export const notificationChannelService = new NotificationChannelService(
   {
     logger: log,
     events: eventBus,
-    // new Slack channels only once the Slack app is configured; existing ones keep delivering
-    canCreateType: (type) => type !== 'slack' || slackConnectService.isConfigured(),
+    canCreateType: (type) => {
+      if (type === 'slack') return slackConnectService.isConfigured();
+      // like the integration card: Google Chat needs the GitOps app, not only the flag
+      if (type === 'google-chat') return isGoogleChatEnabled() && googleChatAppConfigured();
+      return true;
+    },
   },
 );
 
@@ -170,6 +193,69 @@ export const slackAppService = new SlackAppService({
   },
   secret: () => passwordService.ensureEncryptionKey(),
 });
+
+/** The GitOps Google Chat app: events, account links and the spaces a user may connect. */
+export const googleChatAppService = new GoogleChatAppService({
+  enabled: () => isGoogleChatEnabled(),
+  configured: googleChatAppConfigured,
+  api: googleChatApi,
+  identities: {
+    externalIds: (userId) => authService.externalIdentitiesOf(userId),
+    find: (provider, providerId) => authService.findByExternalIdentity(provider, providerId),
+    link: (userId, provider, providerId) =>
+      authService.linkExternalIdentity(userId, provider, providerId),
+  },
+  access: {
+    async organizationsFor(userId) {
+      const user = await authService.sessionUserById(userId);
+      if (!user || user.disabled) return [];
+      const organizations = await organizationService.listOrganizations().catch(() => []);
+      const allowed: Array<{ id: string; name: string }> = [];
+      for (const organization of organizations) {
+        if (
+          await cancanService.canSessionUser(user, 'organization:notifications:create', {
+            scope: 'organization',
+            organizationId: organization.id,
+          })
+        ) {
+          allowed.push({ id: organization.id, name: organization.name });
+        }
+      }
+      return allowed;
+    },
+    async canViewOrganization(userId, organizationId) {
+      const user = await authService.sessionUserById(userId);
+      return !!user && cancanService.canViewOrganization(user, organizationId);
+    },
+    organizationName: async (id) =>
+      (await organizationService.getOrganization(id).catch(() => null))?.name ?? null,
+  },
+  channels: {
+    async organizationsWith(space) {
+      const channels = await notificationChannelService.withDestination('google-chat', space);
+      return channels.map((channel) => ({
+        organizationId: channel.organizationId,
+        enabled: channel.enabled,
+      }));
+    },
+    async disableSpace(space) {
+      const count = await notificationChannelService.disableDestination('google-chat', space);
+      log.info({ space, count }, '[google-chat] app removed from space: channels disabled');
+      return count;
+    },
+    async restoreSpace(space) {
+      const count = await notificationChannelService.restoreDestination('google-chat', space);
+      log.info({ space, count }, '[google-chat] app added to space: channels restored');
+      return count;
+    },
+  },
+  translate: (locale) => translator(mailLocale(locale?.slice(0, 2))),
+  absoluteUrl: (path) => absoluteUrl(path),
+  secret: () => passwordService.ensureEncryptionKey(),
+});
+
+/** Checks the bearer token of a request to the Chat app's events endpoint. */
+export const googleChatRequestVerifier = new GoogleChatRequestVerifier();
 
 export function registerChannelShutdown(): void {
   const scope = globalThis as GlobalWithChannelQueue;
@@ -241,5 +327,22 @@ export {
   type SlackFlowResult,
   type SlackInstall,
 } from './application/slack-connect.service';
+export { isGoogleChatEnabled } from './infrastructure/config/google-chat.config';
+export {
+  googleChatAppStatus,
+  readGoogleChatAppConfig,
+  type GoogleChatAppStatus,
+} from './infrastructure/config/google-chat-app.config';
+export { GoogleChatRequestError } from './infrastructure/google-chat/google-chat-request.verifier';
+export {
+  GOOGLE_CHAT_EVENTS_PATH,
+  GOOGLE_CHAT_IDENTITY_PROVIDER,
+  GOOGLE_CHAT_LINK_PATH,
+  GoogleChatAppService,
+  type ConnectSpace,
+  type GoogleChatEvent,
+  type GoogleChatLinkResult,
+  type GoogleChatSpacesView,
+} from './application/google-chat-app.service';
 export { buildChannelTestMessage } from './infrastructure/channel-test-message';
 export { normalizeEmail } from './domain/email-address';

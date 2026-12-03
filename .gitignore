@@ -21,3 +21,8 @@ creport-cloud.sh
 creport-local.sh
 # local https certificates (DEV_HTTPS)
 .certs/
+
+# GitHub App de desarrollo local (claves y manifest con URLs propias)
+docs/github-app/secret.*
+docs/github-app/manifest-local.json
+*.pem

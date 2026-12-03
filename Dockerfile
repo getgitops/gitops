@@ -21,6 +21,9 @@ FROM node:26.12.1-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
+# adapter-node refuses request bodies over 512 KB by default; analysis workers post Syft/Trivy
+# results of several MB (docs/analysis-workers.md)
+ENV BODY_SIZE_LIMIT=26214400
 
 # GitDB clones and syncs its backing repository at runtime; openssh-client
 # provides the ssh binary git needs for git@ remotes.

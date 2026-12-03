@@ -17,7 +17,8 @@ const FORM_CONTENT_TYPES = [
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
- * Routes that verify their own requests, and nothing else: Slack's `X-Slack-Signature`, and the
+ * Routes that verify their own requests, and nothing else: Slack's `X-Slack-Signature`, the
+ * bearer token Google Chat signs for the Chat app's events, and the
  * OAuth endpoints that read no cookie and are authenticated by PKCE (`/oauth/token`), the refresh
  * token (`/oauth/token`, `/oauth/revoke`) or nothing sensitive at all (`/oauth/register`).
  * `/oauth/authorize` is NOT exempt: its consent form uses the session cookie.
@@ -25,6 +26,10 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 export const CSRF_EXEMPT_PATHS = new Set([
   '/api/slack/commands',
   '/api/slack/interactions',
+  '/api/google-chat/events',
+  // GitHub's webhooks: HMAC signature (`X-Hub-Signature-256`); GitHub sends no Origin and can be
+  // set to `application/x-www-form-urlencoded`, which the form check would refuse
+  '/api/integrations/github/webhook',
   '/oauth/register',
   '/oauth/token',
   '/oauth/revoke',
@@ -38,6 +43,8 @@ function isFormContentType(header: string | null): boolean {
 /** Same rule as SvelteKit's `is_csrf_forbidden` (no trusted origins), plus the exempt paths. */
 export function isCsrfForbidden(request: Request, url: URL): boolean {
   if (CSRF_EXEMPT_PATHS.has(url.pathname)) return false;
+  // internal worker API: bearer token, no cookies (bodiless POSTs such as heartbeat have no content type)
+  if (url.pathname.startsWith('/api/internal/analysis-jobs/')) return false;
   const contentType = request.headers.get('content-type');
   return (
     (!contentType || isFormContentType(contentType)) &&

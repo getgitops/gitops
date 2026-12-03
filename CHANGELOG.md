@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.10.0 — 2026-12-03
+
+- Descubrimiento de repositorios (épica #150, ADR 0007): conecta GitHub una vez y analiza los
+  repositorios elegidos en cada push, sin tocar el CI. El CLI y la GitHub Action siguen funcionando.
+- Conexiones de GitHub (#152, #153, #154): GitHub App con permisos de solo lectura (`Contents`,
+  `Metadata`), varias conexiones por proveedor y organización, verificación de propiedad con OAuth
+  durante la instalación y webhook firmado (`X-Hub-Signature-256`) con idempotencia. Variables
+  `GITHUB_APP_*`; manifest en `docs/github-app/`. Permisos `organization:integrations:*`.
+- Catálogo y asignación (#155): sincronización de los repositorios de cada conexión en
+  Ajustes → Integraciones, y asignación a proyectos con un servicio por repositorio (slug con
+  sufijo si choca). Un repositorio retirado pasa a «desconectado» y conserva servicio e historial.
+  Permisos `project:codereport:repositories:*`.
+- Settings de análisis (#156): ramas (con globs) y herramientas por defecto de la organización, con
+  override por servicio y opción de desactivar el análisis en push.
+- Cola y «Analizar ahora» (#158): cola de análisis en memoria con prioridad
+  `manual` > `push` > `initial_sync`, coalescing por servicio y rama y análisis inicial al asignar.
+  Los análisis tienen `trigger` (`ci`, `push`, `manual`, `initial_sync`). Un reinicio pierde los
+  jobs en cola y marca los en curso como interrumpidos: GitOps corre en una sola réplica.
+  Variables `ANALYSIS_WORKERS_ENABLED`, `ANALYSIS_INITIAL_SYNC_CONCURRENCY` y `ANALYSIS_QUEUE_MAX`.
+- API de workers, `gitops-worker` y `@getgitops/scanner` (#157, #159, #160): API interna `/api/internal/analysis-jobs/**`
+  (claim, heartbeat, token, result, complete, fail) con `ANALYSIS_WORKER_TOKEN`, y repo nuevo
+  `getgitops/gitops-worker` (imagen `ghcr.io/getgitops/gitops-worker`) que clona en superficial y
+  ejecuta Trivy, Syft y Gitleaks (`--redact`) con el mismo paquete `@getgitops/scanner` que el CLI. `BODY_SIZE_LIMIT` de 25 MB en la imagen.
+- UI de discovery (#161): resumen al crear servicios, badge de origen, historial de ejecuciones y
+  onboarding.
+- Eventos y alertas (#162): eventos `git_provider.connection.*` y `git_provider.repository.*`
+  utilizables como condiciones de alerta.
+- Pestaña «Ajustes» en el detalle del servicio con el análisis automático, herramientas en cards y la
+  rama efectiva visible (rama por defecto del repo o patrones heredados de la organización) (#178).
+- Documentación (#165): páginas «Conectar GitHub» y «GitHub App y workers» en gitops-web.
+
 ## 1.9.0 — 2026-12-01
 
 - Conectar agentes IA (#142): modal «Conectar Claude» (Claude.ai y Claude Code) accesible desde el

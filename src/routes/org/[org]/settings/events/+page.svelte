@@ -11,6 +11,7 @@
     Clock,
     Filter,
     FolderKanban,
+    GitBranch,
     LoaderCircle,
     Shield,
     User,
@@ -55,6 +56,7 @@
     organization: Building2,
     access: Users,
     monitoring: Activity,
+    git_providers: GitBranch,
   };
 
   const statusTabs = $derived([

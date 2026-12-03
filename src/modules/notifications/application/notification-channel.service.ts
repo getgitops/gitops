@@ -187,6 +187,26 @@ export class NotificationChannelService {
     return channels.filter((channel) => channel.usableFrom(location));
   }
 
+  /**
+   * Destinations of the location's channels of `type`, decrypted. Server-side only, for types
+   * whose destination is not a secret (Google Chat space names): never send webhook URLs out.
+   */
+  async destinationsOf(
+    location: Pick<ChannelLocation, 'organizationId' | 'projectId'>,
+    type: ChatChannelType,
+  ): Promise<string[]> {
+    const channels = await this.list(location);
+    return channels
+      .filter((channel) => channel.type === type)
+      .flatMap((channel) => {
+        try {
+          return [this.cipher.decrypt(channel.id, channel.webhookUrl)];
+        } catch {
+          return [];
+        }
+      });
+  }
+
   toView(channel: NotificationChannelDomain): NotificationChannelView {
     const {
       webhookUrl: _destination,
@@ -303,6 +323,53 @@ export class NotificationChannelService {
     );
     for (const channel of channels) {
       await this.repository.update(channel.id, { enabled: false, disabledReason: 'integration' });
+    }
+    return channels.length;
+  }
+
+  /**
+   * Channels of `type` whose destination is `destination`, in every organization: the Google Chat
+   * channels of one space. Server-side only, for destinations that are not secrets.
+   */
+  async withDestination(
+    type: ChatChannelType,
+    destination: string,
+  ): Promise<NotificationChannelDomain[]> {
+    const channels = await this.repository.listByType(type);
+    return channels.filter((channel) => {
+      try {
+        return this.cipher.decrypt(channel.id, channel.webhookUrl) === destination;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  /**
+   * The destination went away on the provider's side (the GitOps app was removed from a Google
+   * Chat space): its enabled channels are disabled with reason `integration`. Returns how many.
+   */
+  async disableDestination(type: ChatChannelType, destination: string): Promise<number> {
+    const channels = (await this.withDestination(type, destination)).filter(
+      (channel) => channel.enabled,
+    );
+    for (const channel of channels) {
+      await this.repository.update(channel.id, { enabled: false, disabledReason: 'integration' });
+    }
+    return channels.length;
+  }
+
+  /** The destination is back (the app added to the space again): undoes `disableDestination()`. */
+  async restoreDestination(type: ChatChannelType, destination: string): Promise<number> {
+    const channels = (await this.withDestination(type, destination)).filter(
+      (channel) => !channel.enabled && channel.disabledReason === 'integration',
+    );
+    for (const channel of channels) {
+      await this.repository.update(channel.id, {
+        enabled: true,
+        disabledReason: null,
+        consecutiveFailures: 0,
+      });
     }
     return channels.length;
   }
@@ -616,7 +683,7 @@ export class NotificationChannelService {
       errors.destination = checked.error;
       return null;
     }
-    return checked.url.toString();
+    return checked.destination ?? checked.url.toString();
   }
 }
 

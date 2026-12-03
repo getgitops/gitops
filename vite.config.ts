@@ -35,8 +35,22 @@ function devHttps(mode: string) {
   return { key: fs.readFileSync(key), cert: fs.readFileSync(cert) };
 }
 
+// hosts besides localhost the dev server answers to: quick tunnels (`cloudflared tunnel --url`)
+// and the comma-separated DEV_ALLOWED_HOSTS (a named tunnel on your own domain)
+function devAllowedHosts(mode: string): string[] {
+  const env = loadEnv(mode, process.cwd(), '');
+  const extra = (env.DEV_ALLOWED_HOSTS ?? '')
+    .split(',')
+    .map((host) => host.trim())
+    .filter(Boolean);
+  return ['.trycloudflare.com', ...extra];
+}
+
 export default defineConfig(({ mode }) => ({
-  server: { https: devHttps(mode) },
+  server: {
+    https: devHttps(mode),
+    allowedHosts: devAllowedHosts(mode),
+  },
   plugins: [
     tailwindcss(),
     paraglideVitePlugin({
@@ -47,8 +61,6 @@ export default defineConfig(({ mode }) => ({
     sveltekit({
       adapter: adapter(),
       preprocess: vitePreprocess(),
-      // the CSRF origin check runs in hooks.server.ts (`csrfGuard`), with the same rule, so the
-      // Slack endpoints (signed requests without an Origin header) can be exempt
       csrf: { trustedOrigins: ['*'] },
     }),
     warmupHooksPlugin(),

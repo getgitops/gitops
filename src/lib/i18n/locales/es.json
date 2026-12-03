@@ -76,7 +76,9 @@
       "alerts": "Alertas",
       "monitors": "Monitores",
       "projectDashboard": "Dashboard",
-      "stateIac": "State IaC"
+      "stateIac": "State IaC",
+      "googleChat": "Google Chat",
+      "integrations": "Integraciones"
     },
     "whatsNew": "Ver novedades"
   },
@@ -464,6 +466,29 @@
       "commandsOff": "Falta SLACK_SIGNING_SECRET",
       "commandsHelp": "Con el Signing Secret, cada organización instala la app desde sus ajustes de canales y conecta canales desde Slack con /gitops. Slack envía los comandos a esta instalación, que tiene que ser accesible desde internet.",
       "step4": "Para /gitops, copia también el Signing Secret (Basic Information → App Credentials) a SLACK_SIGNING_SECRET. El manifest ya registra el comando y la URL de interactividad:"
+    },
+    "googleChat": {
+      "title": "Google Chat",
+      "description": "Canales de alertas que publican en espacios de Google Chat mediante la app de GitOps o sus Incoming Webhooks. Necesita la app configurada.",
+      "statusTitle": "Estado en esta instalación",
+      "enabled": "Activado",
+      "disabled": "Desactivado",
+      "enabledHelp": "Las organizaciones pueden crear canales de Google Chat y usarlos en sus alertas.",
+      "disabledHelp": "Falta GOOGLE_CHAT_ENABLED=true o la app de Google Chat. No se pueden crear canales de Google Chat. Los que ya existen no publican nada y las alertas que solo publican en Google Chat quedan pausadas.",
+      "setupTitle": "Cómo activarlo",
+      "step1": "Añade la variable de entorno al servidor:",
+      "step2": "Configura la app de Google Chat (sección de arriba) y reinicia el servidor.",
+      "step3": "Cada organización conecta sus espacios con /gitops channel desde Google Chat, o en los ajustes de alertas → Canales → Nuevo canal → Google Chat (eligiendo el espacio o pegando la URL de un Incoming Webhook).",
+      "disableNote": "Al desactivarlo (quitando la variable, con GOOGLE_CHAT_ENABLED=false o sin la app) los canales existentes no se borran: se reactivan solos al volver a activarlo.",
+      "appTitle": "App de Google Chat",
+      "appConfigured": "Configurada",
+      "appInvalid": "Configuración no válida",
+      "appNotConfigured": "Sin configurar",
+      "appHelp": "Google Chat solo se activa con la app configurada. Con ella no hace falta copiar webhooks: se añade la app a un espacio, se escribe a la app para vincular la cuenta y el espacio se elige desde GitOps. Necesita la clave JSON de la cuenta de servicio y el número del proyecto de Google Cloud; en la configuración de la app pon esta URL como extremo HTTP.",
+      "appProject": "Proyecto de Google Cloud: {project}",
+      "appEndpoint": "URL del extremo HTTP de la app",
+      "appCommand": "Comando: en la configuración de la app, en Comandos, añade un comando con barra llamado /gitops (cualquier ID). Ofrece /gitops channel, /gitops status y /gitops login.",
+      "appAddonWarning": "Importante: al crear la configuración de la app en Google Cloud, desmarca «Crear esta app de Chat como complemento de Google Workspace» antes de guardar por primera vez; después no se puede cambiar y GitOps no admite el modo complemento. Audiencia de autenticación: número de proyecto."
     }
   },
   "org": {
@@ -801,7 +826,8 @@
         "monitoring": "Monitoring",
         "notifications": "Notificaciones",
         "state_iac": "State IaC",
-        "cve_feed": "Feed de CVEs"
+        "cve_feed": "Feed de CVEs",
+        "git_providers": "Git"
       }
     },
     "current": "Actual",
@@ -1183,7 +1209,143 @@
       "enabled": "Habilitada",
       "disabled": "Deshabilitada"
     },
-    "servicesTitle": "Servicios de Code Report"
+    "servicesTitle": "Servicios de Code Report",
+    "repositories": {
+      "add": "Añadir repositorios",
+      "title": "Añadir repositorios",
+      "description": "Elige los repositorios de las conexiones de la organización. Se crea un servicio por cada uno.",
+      "searchPlaceholder": "Buscar repositorio…",
+      "connection": "Conexión",
+      "allConnections": "Todas las conexiones",
+      "selected": "Seleccionados: {count}",
+      "create": "Crear servicios",
+      "creating": "Creando…",
+      "none": "No hay repositorios disponibles",
+      "noneHelp": "Todos los repositorios están ya asignados o la sincronización aún no ha terminado.",
+      "noMatch": "Ningún repositorio coincide con tu búsqueda.",
+      "noConnections": "La organización no tiene conexiones",
+      "noConnectionsLink": "Conecta GitHub en los ajustes de la organización para poder añadir repositorios.",
+      "goToIntegrations": "Ir a Integraciones",
+      "noConnectionsAskAdmin": "Pide a un admin de la organización que conecte GitHub.",
+      "created": "Servicios creados: {count}",
+      "slugsAdjusted": "Slugs ajustados por duplicado: {list}.",
+      "failed": "No se pudieron añadir {count} repositorios: {list}.",
+      "fromRepository": "Repositorio",
+      "disconnected": "Desconectado",
+      "private": "Privado",
+      "remove": {
+        "action": "Quitar repositorio",
+        "title": "¿Quitar el repositorio?",
+        "description": "“{name}” volverá a estar disponible para otros proyectos y este servicio dejará de estar vinculado a él.",
+        "alsoDelete": "Borrar también el servicio y todos sus análisis",
+        "confirm": "Quitar repositorio",
+        "done": "Repositorio quitado."
+      },
+      "errors": {
+        "not_found": "No hemos encontrado ese repositorio.",
+        "not_available": "El repositorio ya no está disponible.",
+        "project_not_found": "No hemos encontrado el proyecto.",
+        "service_not_found": "No hemos encontrado ese servicio en el proyecto.",
+        "service_linked": "Ese servicio ya está vinculado a un repositorio.",
+        "service_failed": "No se pudo crear el servicio.",
+        "invalid_request": "La petición no es válida.",
+        "forbidden": "No tienes permiso para hacer esto.",
+        "no_selection": "Selecciona al menos un repositorio.",
+        "actionFailed": "No se pudo completar la acción."
+      },
+      "disconnectedHelp": "El repositorio ya no es accesible desde la conexión (se ha desinstalado o se ha borrado). El servicio conserva sus análisis.",
+      "lastTrigger": "Último análisis",
+      "summary": {
+        "created": "Servicios creados: {count}.",
+        "queued": "Análisis iniciales en cola: {count}.",
+        "notQueued": "Servicios sin análisis inicial: {count}. El análisis automático está desactivado o la cola está llena; puedes lanzarlo con «Analizar ahora».",
+        "failed": "Repositorios que no se han podido añadir: {count}",
+        "addMore": "Añadir más",
+        "close": "Cerrar"
+      }
+    },
+    "analysis": {
+      "title": "Análisis automático",
+      "description": "Qué se analiza cuando haces push al repositorio de este servicio.",
+      "saved": "Ajustes del servicio guardados.",
+      "autoAnalyze": "Analizar en cada push",
+      "autoAnalyzeHelp": "Si lo desactivas, el servicio solo se analiza cuando lo lances tú.",
+      "inherit": "Heredar de la organización",
+      "custom": "Personalizar",
+      "customBranches": "Ramas de este servicio",
+      "effectiveOff": "No se analizará ningún push.",
+      "organizationLink": "Cambiar los valores de la organización",
+      "analyzeNow": "Analizar ahora",
+      "analyzeNowHelp": "Analiza la rama por defecto del repositorio ({branch}) sin esperar a un push.",
+      "analyzeQueued": "Análisis en cola.",
+      "analyzeRateLimited": "Espera un minuto antes de volver a analizar este servicio.",
+      "analyzeQueueFull": "La cola de análisis está llena. Inténtalo más tarde.",
+      "analyzeFailed": "No se pudo lanzar el análisis.",
+      "workersDisabled": "Análisis automático desactivado",
+      "workersDisabledHelp": "El administrador de GitOps ha desactivado los workers de análisis (ANALYSIS_WORKERS_ENABLED). Los push y los análisis manuales no se ponen en cola.",
+      "effectiveLead": "Se analizará en cada push a:",
+      "inheritedBadge": "Heredado de la organización",
+      "ownBadge": "Propio de este servicio",
+      "ownHelp": "No usa los valores de la organización.",
+      "useInherited": "Volver a heredar de la organización",
+      "repoDefaultBranch": "Rama por defecto del repositorio:",
+      "toolsHelp": "Elige qué herramientas se ejecutan en cada análisis de este servicio.",
+      "readOnly": "Solo lectura: necesitas permiso para modificar este servicio."
+    },
+    "runs": {
+      "title": "Historial de análisis",
+      "description": "Cada fila es una ejecución: las herramientas que se lanzaron juntas para el mismo commit.",
+      "empty": "Este servicio todavía no tiene análisis.",
+      "status": "Estado",
+      "branch": "Rama",
+      "commit": "Commit",
+      "trigger": "Origen",
+      "date": "Fecha",
+      "partial": "Algunas herramientas sí terminaron",
+      "more": "Mostrar más",
+      "statuses": {
+        "queued": "En cola",
+        "in_progress": "En curso",
+        "completed": "Completado",
+        "failed": "Fallido"
+      },
+      "triggers": {
+        "push": "Push",
+        "manual": "Manual",
+        "initial_sync": "Inicial",
+        "ci": "CI",
+        "unknown": "Otro"
+      },
+      "errors": {
+        "interrupted": "GitOps se reinició mientras se analizaba. Vuelve a lanzarlo.",
+        "repo_too_large": "El repositorio es demasiado grande para analizarlo.",
+        "lease_expired": "El worker dejó de responder y el análisis se canceló.",
+        "ref_not_found": "No se encontró la rama o el commit en el repositorio.",
+        "job_timeout": "El análisis tardó demasiado y se canceló.",
+        "no_result": "El análisis terminó sin devolver resultados.",
+        "dropped": "Se descartó porque la cola estaba llena.",
+        "superseded": "Lo sustituyó un análisis más reciente.",
+        "repository_unavailable": "GitOps ya no tiene acceso al repositorio.",
+        "worker_shutdown": "El worker se detuvo mientras analizaba.",
+        "clone_failed": "No se pudo clonar el repositorio.",
+        "checkout_failed": "No se pudo descargar el commit.",
+        "tool_failed": "Una herramienta de análisis falló.",
+        "validation_failed": "El resultado del análisis no es válido.",
+        "provider_error": "El proveedor de Git devolvió un error.",
+        "provider_refused": "El proveedor de Git rechazó el acceso.",
+        "provider_unavailable": "El proveedor de Git no está disponible.",
+        "rate_limited": "El proveedor de Git limitó las peticiones.",
+        "network_error": "Error de red al hablar con el proveedor de Git.",
+        "unknown": "El análisis falló."
+      }
+    },
+    "onboarding": {
+      "githubHelp": "Conecta tu cuenta de GitHub y elige los repositorios: GitOps crea un servicio por cada uno y lanza su primer análisis.",
+      "connectGithub": "Conectar GitHub",
+      "addRepositories": "Añadir repositorios",
+      "alternative": "¿Prefieres no dar acceso al repositorio?",
+      "useCli": "Usar el CLI / GitHub Action"
+    }
   },
   "orgSettings": {
     "title": "Ajustes",
@@ -1502,7 +1664,8 @@
               "total": "Total de vulnerabilidades"
             },
             "hasVulnerabilities": "Tiene vulnerabilidades",
-            "policiesViolated": "Incumple políticas de seguridad"
+            "policiesViolated": "Incumple políticas de seguridad",
+            "trigger": "Origen"
           }
         },
         "failed": {
@@ -1511,6 +1674,18 @@
           "fields": {
             "serviceId": "Servicio",
             "tool": "Herramienta",
+            "gitInfo": {
+              "branch": "Rama"
+            },
+            "trigger": "Origen"
+          }
+        },
+        "queued": {
+          "label": "Análisis en cola",
+          "description": "Un análisis entró en la cola de análisis de repositorios.",
+          "fields": {
+            "serviceId": "Servicio",
+            "trigger": "Origen",
             "gitInfo": {
               "branch": "Rama"
             }
@@ -1682,6 +1857,25 @@
         "RubyGems": "RubyGems",
         "NuGet": "NuGet",
         "Packagist": "Packagist"
+      },
+      "analysisTrigger": {
+        "manual": "Manual",
+        "push": "Push",
+        "initial_sync": "Sincronización inicial",
+        "ci": "CI/CD"
+      },
+      "gitProvider": {
+        "github": "GitHub"
+      },
+      "gitConnectionRemovedReason": {
+        "user": "Eliminada en GitOps",
+        "provider": "Desinstalada en el proveedor"
+      },
+      "gitRepositoryDisconnectedReason": {
+        "connection_removed": "Conexión eliminada",
+        "unavailable": "Ya no está accesible",
+        "deleted": "Eliminado en el proveedor",
+        "transferred": "Transferido"
       }
     },
     "vault": {
@@ -2006,6 +2200,75 @@
             "epssScore": "Puntuación EPSS",
             "kev": "Explotado activamente (CISA KEV)",
             "ecosystem": "Ecosistema"
+          }
+        }
+      }
+    },
+    "git_provider": {
+      "connection": {
+        "created": {
+          "label": "Conexión Git creada",
+          "description": "Una organización conectó (o reactivó) una instalación de un proveedor Git.",
+          "fields": {
+            "name": "Conexión",
+            "accountLogin": "Cuenta",
+            "provider": "Proveedor"
+          }
+        },
+        "removed": {
+          "label": "Conexión Git eliminada",
+          "description": "Una conexión Git se eliminó, en GitOps o desinstalándola en el proveedor.",
+          "fields": {
+            "name": "Conexión",
+            "accountLogin": "Cuenta",
+            "provider": "Proveedor",
+            "reason": "Motivo"
+          }
+        },
+        "suspended": {
+          "label": "Conexión Git suspendida",
+          "description": "El proveedor suspendió la instalación de una conexión Git.",
+          "fields": {
+            "name": "Conexión",
+            "accountLogin": "Cuenta",
+            "provider": "Proveedor"
+          }
+        },
+        "sync_failed": {
+          "label": "Sincronización Git fallida",
+          "description": "No se pudieron leer los repositorios de una conexión Git.",
+          "fields": {
+            "name": "Conexión",
+            "accountLogin": "Cuenta",
+            "provider": "Proveedor",
+            "error": "Error"
+          }
+        }
+      },
+      "repository": {
+        "assigned": {
+          "label": "Repositorio asignado",
+          "description": "Un repositorio se asignó a un proyecto y se creó o enlazó su servicio.",
+          "fields": {
+            "fullName": "Repositorio",
+            "provider": "Proveedor"
+          }
+        },
+        "unassigned": {
+          "label": "Repositorio desasignado",
+          "description": "Un repositorio dejó de estar asignado a un proyecto.",
+          "fields": {
+            "fullName": "Repositorio",
+            "provider": "Proveedor"
+          }
+        },
+        "disconnected": {
+          "label": "Repositorio desconectado",
+          "description": "Un repositorio asignado dejó de estar accesible en el proveedor.",
+          "fields": {
+            "fullName": "Repositorio",
+            "provider": "Proveedor",
+            "reason": "Motivo"
           }
         }
       }
@@ -2571,7 +2834,9 @@
       "slack_no_webhook": "Slack no devolvió el webhook del canal: la app de Slack necesita el scope incoming-webhook.",
       "slack_wrong_workspace": "La conexión se completó en otro workspace o con otro usuario de Slack. Hazlo con la cuenta que escribió /gitops channel.",
       "type_disabled": "Este tipo de canal está desactivado en esta instalación.",
-      "project_channels_unsupported": "Los canales se configuran en la organización; las alertas de los proyectos usan los de su organización."
+      "project_channels_unsupported": "Los canales se configuran en la organización; las alertas de los proyectos usan los de su organización.",
+      "space_not_allowed": "No eres miembro de ese espacio de Google Chat o la app GitOps no está en él.",
+      "app_not_configured": "La app de Google Chat no está configurada en esta instalación."
     },
     "link": {
       "invalid": "Este enlace no es válido o ya se ha usado.",
@@ -2678,7 +2943,17 @@
       "slackAppRemovedToast": "Workspace desconectado",
       "new": "Nuevo canal",
       "newDescription": "Un destino donde pueden publicar las alertas de la organización y de todos sus proyectos.",
-      "integrationDisabled": "Desconectado: integración desactivada"
+      "integrationDisabled": "Desconectado: integración desactivada",
+      "googleChatHelp": "URL de un Incoming Webhook de Google Chat (https://chat.googleapis.com/v1/spaces/…/messages?key=…&token=…). Créalo en el espacio: nombre del espacio → Apps e integraciones → Webhooks → Añadir webhook. Los avisos de una misma alerta se agrupan en un hilo.",
+      "googleChatSpacesTitle": "Espacios de Google Chat",
+      "googleChatSpacesDescription": "Espacios donde estáis tú y la app GitOps. Se crea un canal por espacio.",
+      "googleChatUnlinked": "Para elegir tus espacios, vincula tu cuenta: escribe a la app GitOps por mensaje directo en Google Chat y abre el enlace que te responde.",
+      "googleChatSpacesError": "No se pudo consultar Google Chat. Inténtalo de nuevo en un momento.",
+      "googleChatNoSpaces": "No hay espacios disponibles: añade la app GitOps a un espacio del que seas miembro (nombre del espacio → Apps e integraciones → Añadir apps).",
+      "googleChatAlreadyConnected": "Ya conectado",
+      "googleChatConnect": "Conectar espacios",
+      "googleChatConnected": "Espacios conectados: {count}",
+      "googleChatManual": "o pega la URL de un Incoming Webhook"
     },
     "slackApp": {
       "notInstalled": "Este workspace de Slack no está conectado a GitOps. Un administrador de la organización tiene que pulsar *Instalar en Slack* en GitOps (Ajustes → Alertas → Ajustes → Canales).",
@@ -2754,11 +3029,203 @@
       "setupHint": "La integración no está configurada en esta instalación.",
       "descriptions": {
         "slack": "Conecta canales desde Slack con /gitops login y /gitops channel.",
-        "google-chat": "Conecta espacios de Google Chat a las alertas."
+        "google-chat": "Publica alertas en espacios de Google Chat con la app de GitOps o un Incoming Webhook."
       },
       "disabled": "Desactivado",
       "askAdmin": "No está configurada en esta instalación. Pide a un administrador de GitOps que la configure.",
-      "connectedToInactive": "{name} (inactivo hasta que se configure)"
+      "connectedToInactive": "{name} (inactivo hasta que se configure)",
+      "setupLink": "Configurarlo",
+      "availableHints": {
+        "google-chat": "Añade la app GitOps a un espacio de Google Chat y conéctalo con /gitops channel o desde Canales → Nuevo canal."
+      }
+    },
+    "googleChatApp": {
+      "disabled": "Google Chat está desactivado en esta instalación de GitOps.",
+      "spaceHelp": "Hola, soy GitOps. Para recibir alertas en este espacio, un miembro lo conecta en GitOps: ajustes de alertas de la organización → Canales → Nuevo canal → Google Chat. Si aún no has vinculado tu cuenta, escríbeme por mensaje directo.",
+      "alreadyLinked": "Tu cuenta de Google Chat ya está vinculada a {username} en GitOps. Añádeme a un espacio y conéctalo desde los ajustes de alertas de la organización.",
+      "linkLabel": "Vincular cuenta",
+      "noOrigin": "GitOps no tiene configurada su URL pública (ORIGIN): pide a un administrador que la configure.",
+      "help": "Comandos de GitOps:\n• /gitops channel: conecta este espacio como canal de alertas.\n• /gitops status: tu cuenta vinculada y en qué organizaciones está conectado este espacio.\n• /gitops login: vincula tu cuenta de Google Chat con GitOps.",
+      "spaceOnly": "Usa /gitops channel dentro del espacio que quieres conectar, no en un mensaje directo.",
+      "notLinked": "Antes vincula tu cuenta: escribe /gitops login (o escríbeme por mensaje directo) y abre el enlace.",
+      "alreadyConnected": "Este espacio ya está conectado en todas las organizaciones donde puedes crear canales.",
+      "noOrganizations": "No tienes permiso para crear canales en ninguna organización de GitOps (organization:notifications:create).",
+      "channelIntro": "Conecta «{space}» como canal de alertas de GitOps: elige la organización, el nombre y el idioma.",
+      "channelButton": "Conectar este espacio",
+      "dialog": {
+        "title": "Conectar espacio a GitOps",
+        "name": "Nombre del canal en GitOps",
+        "locale": "Idioma de los mensajes",
+        "organization": "Organización",
+        "submit": "Conectar",
+        "badOrganization": "Elige una organización de la lista.",
+        "failed": "No se pudo conectar el espacio: {error}",
+        "connected": "Espacio conectado a {organization}. Ya puedes usarlo en sus alertas."
+      },
+      "status": {
+        "notLinked": "Tu cuenta de Google Chat no está vinculada a GitOps. Escribe /gitops login para vincularla.",
+        "linked": "Vinculado a {username} en GitOps.",
+        "connected": "Este espacio está conectado en: {organizations}.",
+        "notConnected": "Este espacio no está conectado en ninguna organización que puedas ver.",
+        "off": "desactivado"
+      },
+      "linkPromptText": "Para vincular tu cuenta de Google Chat con GitOps, pulsa el botón (el enlace caduca en 10 minutos)."
+    },
+    "googleChatLink": {
+      "title": "Vincular Google Chat",
+      "question": "¿Vincular el usuario de Google Chat {chatUser} con tu cuenta de GitOps {username}? Podrás conectar como canales de alertas los espacios de los que seas miembro.",
+      "confirm": "Vincular cuenta",
+      "done": "Cuenta vinculada. Ya puedes elegir tus espacios en Nuevo canal → Google Chat.",
+      "errors": {
+        "invalid": "El enlace no es válido o ha caducado. Vuelve a escribir a la app GitOps en Google Chat.",
+        "taken": "Ese usuario de Google Chat ya está vinculado a otra cuenta de GitOps."
+      }
+    }
+  },
+  "integrations": {
+    "title": "Integraciones",
+    "description": "Conecta tus cuentas de GitHub para descubrir repositorios y analizarlos sin pipelines.",
+    "add": "Añadir conexión",
+    "pickTitle": "Añadir conexión",
+    "pickDescription": "Elige el proveedor de Git que quieres conectar. Puedes tener varias conexiones, también del mismo proveedor.",
+    "providers": {
+      "github": "GitHub",
+      "bitbucket": "Bitbucket",
+      "gitlab": "GitLab",
+      "githubDescription": "Instala la GitHub App de GitOps en tu cuenta u organización.",
+      "soon": "Próximamente",
+      "notConfigured": "No configurado",
+      "notConfiguredHelp": "GitHub todavía no está configurado en este GitOps. Pide a un administrador de GitOps que configure la GitHub App (GITHUB_APP_*)."
+    },
+    "empty": {
+      "title": "Aún no hay conexiones",
+      "description": "Conecta GitHub para que GitOps descubra los repositorios de tu organización. Después cada proyecto elige cuáles analizar."
+    },
+    "accountTypes": {
+      "organization": "Organización",
+      "user": "Usuario"
+    },
+    "status": {
+      "active": "Activa",
+      "suspended": "Suspendida",
+      "removed": "Eliminada"
+    },
+    "createdAt": "Conectada el {date}",
+    "lastError": "Último error: {error}",
+    "actions": {
+      "rename": "Renombrar",
+      "manageOnProvider": "Gestionar en GitHub",
+      "remove": "Quitar"
+    },
+    "rename": {
+      "title": "Renombrar conexión",
+      "description": "El nombre solo se usa dentro de GitOps.",
+      "nameLabel": "Nombre",
+      "nameHelp": "Entre 1 y 80 caracteres.",
+      "save": "Guardar",
+      "saved": "Conexión renombrada."
+    },
+    "remove": {
+      "title": "¿Quitar la conexión?",
+      "description": "GitOps dejará de usar “{name}”. Los servicios creados desde sus repositorios y su historial se conservan. Después tendrás que desinstalar la GitHub App desde GitHub para revocar el acceso.",
+      "typeToConfirm": "Escribe {name} para confirmar",
+      "confirm": "Quitar conexión",
+      "done": "Conexión quitada. Desinstala la GitHub App desde GitHub para revocar el acceso."
+    },
+    "removedSection": "Conexiones eliminadas ({count})",
+    "connected": "Conexión con {name} lista.",
+    "connectedGeneric": "Conexión lista.",
+    "setup": {
+      "title": "Conecta GitHub desde GitOps",
+      "description": "Conecta GitHub desde los ajustes de integraciones de tu organización en GitOps. Si has instalado la GitHub App directamente desde github.com, vuelve a empezar desde allí para vincularla a tu organización.",
+      "back": "Ir a mis organizaciones"
+    },
+    "errors": {
+      "invalid_state": "El enlace de conexión no es válido o ha caducado. Vuelve a empezar desde las integraciones.",
+      "state_used": "Este enlace de conexión ya se usó. Vuelve a empezar desde las integraciones.",
+      "user_mismatch": "La conexión la inició otra cuenta de GitOps. Vuelve a empezar con la tuya.",
+      "missing_code": "GitHub no confirmó tu identidad. Vuelve a empezar y autoriza la instalación.",
+      "not_owner": "Tu cuenta de GitHub no tiene acceso a esa instalación.",
+      "installation_taken": "Esa instalación de GitHub ya está conectada a otra organización de GitOps.",
+      "not_configured": "GitHub no está configurado en este GitOps. Pide a un administrador que lo configure.",
+      "provider_error": "No hemos podido hablar con GitHub. Inténtalo de nuevo en unos minutos.",
+      "invalid_name": "El nombre debe tener entre 1 y 80 caracteres.",
+      "not_found": "No hemos encontrado esa conexión.",
+      "installation_not_found": "La instalación ya no existe en GitHub.",
+      "rate_limited": "GitHub ha limitado las peticiones.",
+      "forbidden": "No tienes permiso para hacer esto.",
+      "confirm_name": "El nombre escrito no coincide.",
+      "actionFailed": "No se ha podido completar la acción.",
+      "connection_suspended": "La conexión está suspendida en GitHub. Reactívala para sincronizar.",
+      "connection_removed": "La conexión está eliminada."
+    },
+    "tabs": {
+      "label": "Secciones de integraciones",
+      "connections": "Conexiones",
+      "repositories": "Repositorios",
+      "analysis": "Análisis"
+    },
+    "sync": {
+      "action": "Sincronizar",
+      "all": "Sincronizar todo",
+      "syncing": "Sincronizando…",
+      "last": "Sincronizado {time}",
+      "repositories": "{count} repositorios",
+      "done": "“{name}” sincronizada: {total} repositorios ({added} nuevos, {updated} actualizados, {disconnected} desconectados).",
+      "doneAll": "Conexiones sincronizadas: {count}.",
+      "doneWithErrors": "Conexiones con error: {count}. Revisa el error de cada una."
+    },
+    "catalog": {
+      "searchPlaceholder": "Buscar repositorio…",
+      "connection": "Conexión",
+      "allConnections": "Todas las conexiones",
+      "status": "Estado",
+      "allStatuses": "Todos los estados",
+      "filter": "Filtrar",
+      "empty": "No hay repositorios que mostrar",
+      "emptyHelp": "Sincroniza una conexión para descubrir sus repositorios o cambia los filtros.",
+      "repository": "Repositorio",
+      "visibility": "Visibilidad",
+      "branch": "Rama por defecto",
+      "private": "Privado",
+      "public": "Público",
+      "archived": "Archivado",
+      "statuses": {
+        "available": "Disponible",
+        "assigned": "Asignado",
+        "disconnected": "Desconectado"
+      }
+    },
+    "analysis": {
+      "title": "Análisis automático",
+      "description": "Valores por defecto para los servicios creados desde un repositorio. Cada servicio puede cambiarlos en sus ajustes.",
+      "branches": "Ramas por defecto",
+      "branchesHelp": "Vacío = rama por defecto de cada repo. Admite `release/*` (un nivel) y `feat/**` (varios niveles).",
+      "branchesPlaceholder": "main, release/*",
+      "branchesInvalid": "Un patrón no puede llevar espacios ni caracteres como ? [ ] { } ! : ~ ^ \\",
+      "tools": "Herramientas",
+      "toolsHelp": "Se copian a cada servicio nuevo; después cada servicio usa las suyas.",
+      "toolNames": {
+        "trivy": "Trivy",
+        "syft": "Syft (SBOM)",
+        "gitleaks": "Gitleaks"
+      },
+      "toolHelp": {
+        "trivy": "Vulnerabilidades y misconfiguraciones de las dependencias y la configuración.",
+        "syft": "Inventario de dependencias (SBOM).",
+        "gitleaks": "Secretos expuestos en el repositorio: claves, tokens y contraseñas."
+      },
+      "saved": "Ajustes de análisis guardados.",
+      "readOnly": "Solo lectura: necesitas permiso para modificar integraciones.",
+      "errors": {
+        "invalid": "Revisa los campos marcados.",
+        "branches_too_many": "Máximo 20 patrones de rama.",
+        "branch_empty": "Hay un patrón de rama vacío.",
+        "branch_too_long": "Cada patrón admite hasta 100 caracteres.",
+        "branch_invalid": "Un patrón de rama no es válido: sin espacios ni caracteres especiales.",
+        "tools_invalid": "Hay una herramienta no soportada.",
+        "tools_empty": "Elige al menos una herramienta."
+      }
     }
   },
   "stateIac": {

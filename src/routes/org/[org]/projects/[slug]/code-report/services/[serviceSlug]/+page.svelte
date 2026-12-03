@@ -1,9 +1,15 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { createPageStore } from '#lib/page-store';
-  import { ArrowLeft, Boxes, History, Trash2 } from '@lucide/svelte';
+  import { ArrowLeft, Boxes, History, Trash2, Unlink } from '@lucide/svelte';
+  import { invalidateAll } from '$app/navigation';
   import AskAgentButton from '#lib/components/mcp/AskAgentButton.svelte';
   import { updateVulnerablePrompt } from '#lib/mcp/prompts';
+  import AnalysisCard from './AnalysisCard.svelte';
+  import AnalyzeNowButton from './AnalyzeNowButton.svelte';
+  import AnalysisRuns from './AnalysisRuns.svelte';
+  import ServiceSourceBadge from '#lib/components/code-report/ServiceSourceBadge.svelte';
+  import { DEFAULT_RUNS_LIMIT, type AnalysisRun } from '#lib/code-report/analysis-runs';
   import CodeReportVisualization from '#lib/components/CodeReportVisualization.svelte';
   import ServiceMonitors from '#lib/components/monitoring/ServiceMonitors.svelte';
   import type { MonitorRowData } from '#lib/components/monitoring/types';
@@ -28,6 +34,38 @@
       project?: { slug?: string; organization?: { slug?: string | null } | null };
       canCreate: boolean;
       canDelete: boolean;
+      canUpdate: boolean;
+      tab: string | null;
+      analysis: {
+        effective: {
+          autoAnalyze: boolean;
+          branches: string[];
+          tools: string[];
+          branchesSource: 'organization' | 'service';
+        };
+        organizationBranches: string[];
+        override: { autoAnalyze: boolean; branches: string[] | null } | null;
+        tools: string[];
+        defaultBranch: string | null;
+        workersEnabled: boolean;
+        canReadOrganization: boolean;
+      } | null;
+      repository: {
+        id: string;
+        owner: string;
+        name: string;
+        fullName: string;
+        htmlUrl: string;
+        disconnected: boolean;
+        provider?: string;
+        connectionName?: string | null;
+        defaultBranch?: string;
+        lastTrigger?: string | null;
+      } | null;
+      runs: AnalysisRun[];
+      runsLimit: number;
+      hasMoreRuns: boolean;
+      canRemoveRepository: boolean;
       monitoring: { base: string; canCreate: boolean; monitors: MonitorRowData[] } | null;
     };
   } = $props();
@@ -45,6 +83,15 @@
       serviceSlug: data.service.slug,
     }),
   );
+
+  let removeRepositoryOpen = $state(false);
+  let removingRepository = $state(false);
+
+  function repositoryErrorText(code: unknown) {
+    const key = `codeReport.repositories.errors.${String(code ?? '')}`;
+    const text = code ? $_(key) : key;
+    return text === key ? $_('codeReport.repositories.errors.actionFailed') : text;
+  }
 
   let deleteOpen = $state(false);
   let deleting = $state(false);
@@ -82,6 +129,24 @@
             <span class="k-badge">{tag}</span>
           {/each}
         </div>
+        {#if data.repository}
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <ServiceSourceBadge repository={data.repository} />
+            {#if data.analysis?.workersEnabled && data.canUpdate}
+              <AnalyzeNowButton defaultBranch={data.analysis.defaultBranch} />
+            {/if}
+            {#if data.canRemoveRepository}
+              <button
+                type="button"
+                class="k-btn k-btn-ghost k-btn-sm"
+                onclick={() => (removeRepositoryOpen = true)}
+                data-testid="remove-repository"
+              >
+                <Unlink class="h-3.5 w-3.5" />{$_('codeReport.repositories.remove.action')}
+              </button>
+            {/if}
+          </div>
+        {/if}
         {#if data.service.description}
           <p class="mt-2 max-w-2xl text-sm text-fg-muted">{data.service.description}</p>
         {/if}
@@ -113,6 +178,8 @@
     analysisHistory={data.analysisHistory}
     riskWeights={data.riskWeights}
     securityPoliciesHref={`${codeReportBase}/security-policy`}
+    initialTab={data.tab}
+    settings={data.analysis ? settings : undefined}
   >
     {#snippet aside()}
       {#if data.monitoring}
@@ -120,7 +187,27 @@
       {/if}
     {/snippet}
   </CodeReportVisualization>
+
+  <AnalysisRuns
+    runs={data.runs}
+    hasMore={data.hasMoreRuns}
+    limit={data.runsLimit}
+    step={DEFAULT_RUNS_LIMIT}
+    historyBase="{codeReportBase}/history"
+  />
 </div>
+
+{#snippet settings()}
+  {#if data.analysis}
+    <AnalysisCard
+      analysis={data.analysis}
+      canUpdate={data.canUpdate}
+      organizationHref={data.analysis.canReadOrganization
+        ? `/org/${orgSlug}/settings/integrations?tab=analysis`
+        : null}
+    />
+  {/if}
+{/snippet}
 
 {#if data.canDelete}
   <Modal
@@ -187,6 +274,69 @@
         >{deleting
           ? $_('codeReport.serviceDetail.deleting')
           : $_('codeReport.serviceDetail.deleteServiceAndAnalyses')}</button
+      >
+    {/snippet}
+  </Modal>
+{/if}
+
+{#if data.canRemoveRepository && data.repository}
+  <Modal
+    bind:open={removeRepositoryOpen}
+    role="alertdialog"
+    size="sm"
+    dismissible={!removingRepository}
+    title={$_('codeReport.repositories.remove.title')}
+    description={$_('codeReport.repositories.remove.description', {
+      values: { name: data.repository.fullName },
+    })}
+  >
+    {#snippet icon()}
+      <span
+        class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-red-500/10 text-red-400"
+        ><Unlink class="h-5 w-5" /></span
+      >
+    {/snippet}
+    <form
+      id="form-quitar-repositorio"
+      method="POST"
+      action="?/removeRepository"
+      use:enhance={() => {
+        removingRepository = true;
+        return async ({ result, update }) => {
+          removingRepository = false;
+          if (result.type === 'redirect') {
+            removeRepositoryOpen = false;
+            toast.success($_('codeReport.repositories.remove.done'));
+            await update();
+          } else if (result.type === 'success') {
+            removeRepositoryOpen = false;
+            toast.success($_('codeReport.repositories.remove.done'));
+            await invalidateAll();
+          } else if (result.type === 'failure') {
+            toast.error(repositoryErrorText(result.data?.repositoryError));
+          } else {
+            toast.error($_('codeReport.repositories.errors.actionFailed'));
+          }
+        };
+      }}
+    >
+      <label class="flex cursor-pointer items-start gap-3 text-sm text-fg-muted">
+        <input type="checkbox" name="deleteService" class="k-checkbox mt-0.5" />
+        <span>{$_('codeReport.repositories.remove.alsoDelete')}</span>
+      </label>
+    </form>
+    {#snippet footer()}
+      <button
+        type="button"
+        class="k-btn k-btn-secondary"
+        onclick={() => (removeRepositoryOpen = false)}
+        >{$_('codeReport.serviceDetail.cancel')}</button
+      >
+      <button
+        type="submit"
+        form="form-quitar-repositorio"
+        class="k-btn k-btn-danger"
+        disabled={removingRepository}>{$_('codeReport.repositories.remove.confirm')}</button
       >
     {/snippet}
   </Modal>
