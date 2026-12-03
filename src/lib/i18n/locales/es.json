@@ -1280,7 +1280,7 @@
       },
       "linkTarget": "Se enlazará a «{name}»",
       "linkTargetHelp": "Ya existe un servicio «{name}» sin repositorio en este proyecto: se enlazará en lugar de crear uno nuevo.",
-      "linkPreview": "{count, plural, one {# repositorio se enlazará} other {# repositorios se enlazarán}} a un servicio que ya existe en lugar de crear uno nuevo."
+      "linkPreview": "Repositorios que se enlazarán a un servicio que ya existe en lugar de crear uno nuevo: {count}."
     },
     "analysis": {
       "title": "Análisis automático",

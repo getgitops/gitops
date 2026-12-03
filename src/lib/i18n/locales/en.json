@@ -1280,7 +1280,7 @@
       },
       "linkTarget": "Will link to “{name}”",
       "linkTargetHelp": "A service “{name}” without a repository already exists in this project: it will be linked instead of creating a new one.",
-      "linkPreview": "{count, plural, one {# repository will be linked} other {# repositories will be linked}} to a service that already exists instead of creating a new one."
+      "linkPreview": "Repositories that will be linked to an existing service instead of creating a new one: {count}."
     },
     "analysis": {
       "title": "Automatic analysis",
